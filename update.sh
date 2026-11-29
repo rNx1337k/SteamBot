@@ -13,6 +13,8 @@ if [ "$OLD" = "$NEW" ]; then
     exit 10
 fi
 
+# o npm pode ter reescrito o package-lock.json; não é uma alteração real
+git checkout --quiet -- package-lock.json 2>/dev/null
 git merge --ff-only --quiet "origin/$BRANCH" || { echo "Há alterações locais que impedem a atualização (git status)."; exit 1; }
 
 rollback() {

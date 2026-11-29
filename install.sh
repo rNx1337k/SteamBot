@@ -38,6 +38,8 @@ fi
 
 echo "==> Dependências"
 sudo -u "$BOT_USER" bash -c "cd '$BOT_DIR' && npm install --omit=dev --no-audit --no-fund"
+# O npm por vezes reescreve o package-lock.json; repõe-o para não bloquear o git pull
+[ -d "$BOT_DIR/.git" ] && sudo -u "$BOT_USER" git -C "$BOT_DIR" checkout -- package-lock.json 2>/dev/null || true
 sudo -u "$BOT_USER" node --check "$BOT_DIR/bot.js"
 
 echo "==> Permissões dos ficheiros com passwords"
@@ -97,7 +99,8 @@ sed -e "s#/home/pi/SteamBot#$BOT_DIR#g" -e "s#^User=.*#User=$BOT_USER#" \
 systemctl daemon-reload
 systemctl enable systemd-time-wait-sync.service || true
 systemctl enable steambot.service
-systemctl restart steambot.service
+# --no-block: não fica à espera do relógio (time-sync), que podia bloquear a instalação
+systemctl --no-block restart steambot.service
 
 echo "==> Atualizações automáticas a partir do GitHub (de 6 em 6 horas)"
 chmod +x "$BOT_DIR/update.sh"
@@ -110,7 +113,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/bin/bash -c 'runuser -u $BOT_USER -- "$BOT_DIR/update.sh"; rc=\$\$?; if [ \$\$rc -eq 0 ]; then systemctl restart steambot.service; elif [ \$\$rc -ne 10 ]; then exit \$\$rc; fi'
+ExecStart=/bin/bash -c 'runuser -u $BOT_USER -- "$BOT_DIR/update.sh"; rc=\$\$?; if [ \$\$rc -eq 0 ]; then systemctl --no-block restart steambot.service; elif [ \$\$rc -ne 10 ]; then exit \$\$rc; fi'
 EOF
     cat > /etc/systemd/system/steambot-update.timer <<EOF
 [Unit]
@@ -125,7 +128,8 @@ RandomizedDelaySec=30min
 WantedBy=timers.target
 EOF
     systemctl daemon-reload
-    systemctl enable --now steambot-update.timer
+    systemctl enable steambot-update.timer
+    systemctl --no-block start steambot-update.timer
 else
     echo "   (pasta sem git: atualizações automáticas desligadas)"
 fi
