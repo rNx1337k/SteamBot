@@ -1,5 +1,6 @@
 #!/bin/bash
 # Instalação do SteamBot num Raspberry Pi Zero W (Raspberry Pi OS Lite 32-bit)
+# Todos os start/restart usam --no-block: o systemd trata deles em segundo plano e a instalação nunca fica pendurada
 # Uso:  cd ~/SteamBot && sudo bash install.sh
 set -e
 
@@ -33,7 +34,7 @@ fi
 echo "==> Swap de 512 MB (o npm install precisa de memória no Zero W)"
 if [ -f /etc/dphys-swapfile ]; then
     sed -i 's/^CONF_SWAPSIZE=.*/CONF_SWAPSIZE=512/' /etc/dphys-swapfile
-    systemctl restart dphys-swapfile || true
+    systemctl --no-block restart dphys-swapfile || true
 fi
 
 echo "==> Dependências"
@@ -63,14 +64,15 @@ RemainAfterExit=yes
 WantedBy=multi-user.target
 EOF
 apt-get install -y iw
-systemctl enable --now wifi-powersave-off.service || true
+systemctl enable wifi-powersave-off.service || true
+systemctl --no-block start wifi-powersave-off.service || true
 # No Bookworm o NetworkManager volta a ligar a poupança de energia quando o Wi-Fi religa
 if [ -d /etc/NetworkManager/conf.d ]; then
     NM_CONF=/etc/NetworkManager/conf.d/wifi-powersave-off.conf
     # Só recarrega se mudou: o reload pode cortar o Wi-Fi (e a sessão SSH) por uns segundos
     if ! grep -qs 'wifi.powersave = 2' "$NM_CONF"; then
         printf '[connection]\nwifi.powersave = 2\n' > "$NM_CONF"
-        systemctl reload NetworkManager || true
+        systemctl --no-block reload NetworkManager || true
     fi
 fi
 
@@ -91,7 +93,7 @@ cat > /etc/systemd/journald.conf.d/steambot.conf <<EOF
 [Journal]
 SystemMaxUse=50M
 EOF
-systemctl restart systemd-journald
+systemctl --no-block restart systemd-journald
 
 echo "==> Serviço do bot"
 sed -e "s#/home/pi/SteamBot#$BOT_DIR#g" -e "s#^User=.*#User=$BOT_USER#" \
