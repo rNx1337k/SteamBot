@@ -1,0 +1,23 @@
+[Unit]
+Description=SteamBot (Steam hour booster + Telegram)
+Wants=network-online.target time-sync.target
+After=network-online.target time-sync.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/home/pi/SteamBot
+ExecStart=/usr/bin/node --max-old-space-size=192 /home/pi/SteamBot/bot.js
+Restart=always
+RestartSec=30
+RestartPreventExitStatus=78
+StartLimitIntervalSec=0
+Environment=NODE_ENV=production
+# Proteções: o bot não ganha privilégios nem pode alterar ficheiros do sistema
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

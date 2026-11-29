@@ -1,0 +1,9 @@
+# Passwords, tokens e estado local: nunca enviar para o GitHub
+.env
+accounts.json
+boosting.json
+data/
+*.tmp
+
+# Dependências (o install.sh volta a instalar)
+node_modules/
