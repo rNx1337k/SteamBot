@@ -643,7 +643,9 @@ async function sendHours(chatId, list) {
         if (!sanitizeGames(e.account.games).length) { blocks.push(`👤 ${name}: sem jogos`); continue; }
         if (!e.connected) { blocks.push(`👤 ${name}: offline`); continue; }
         try {
-            const { games, owned } = await fetchOwned(e);
+            const res = await fetchOwned(e);
+            if (!res) { blocks.push(`👤 ${name}: ainda a ligar, tenta daqui a pouco`); continue; }
+            const { games, owned } = res;
             const lines = games.map(id => {
                 const app = owned.get(id);
                 if (!app) return `• ${gameLabel(id)}: ⚠️ não está na biblioteca (não conta horas)`;
@@ -702,7 +704,10 @@ function handleMessage(msg) {
         case '/restart': {
             const list = targets(args[0]);
             if (!list) { send(chatId, '❌ Use: /restart <username|all>'); return; }
-            list.forEach((e, i) => setTimeout(() => resetClient(e), i * LOGIN_STAGGER));
+            // só reinicia se a conta ainda existir (pode ter sido removida durante o intervalo)
+            list.forEach((e, i) => setTimeout(() => {
+                if (entries.get(e.account.username) === e) resetClient(e);
+            }, i * LOGIN_STAGGER));
             send(chatId, `🔁 A reiniciar login de ${list.length} conta(s).`);
             break;
         }
@@ -715,6 +720,10 @@ function handleMessage(msg) {
                 return;
             }
             if (findEntry(username)) { send(chatId, `❌ A conta ${username} já existe.`); return; }
+            if (['all', 'todas', 'todos'].includes(username.toLowerCase())) {
+                send(chatId, '❌ Esse nome está reservado para os comandos (/start all, ...).');
+                return;
+            }
             if (secret && !isValidSecret(secret)) {
                 send(chatId, '❌ Shared secret inválido (é o campo "shared_secret" do .maFile, 28 caracteres a acabar em "="). Podes omiti-lo.');
                 return;
@@ -767,11 +776,14 @@ function handleMessage(msg) {
             if (!entry) { send(chatId, '❌ Conta não encontrada.'); return; }
             const acc = entry.account;
             acc.games = sanitizeGames(acc.games);
+            // o título personalizado ocupa um dos 32 lugares; sem isto o último jogo era ignorado em silêncio
+            const hasTitle = typeof acc.customTitle === 'string' && acc.customTitle.trim() !== '';
+            const maxGames = MAX_GAMES - (hasTitle ? 1 : 0);
             const done = [], skipped = [];
             for (const id of [...new Set(ids)]) {
                 if (cmd === '/addgame') {
                     if (acc.games.includes(id)) skipped.push(`${id} (já existe)`);
-                    else if (acc.games.length >= MAX_GAMES) skipped.push(`${id} (máx. ${MAX_GAMES} jogos)`);
+                    else if (acc.games.length >= maxGames) skipped.push(`${id} (máx. ${maxGames} jogos)`);
                     else { acc.games.push(id); done.push(id); }
                 } else if (acc.games.includes(id)) {
                     acc.games = acc.games.filter(g => g !== id);
