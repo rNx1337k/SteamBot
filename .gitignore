@@ -7,3 +7,6 @@ data/
 
 # Dependências (o install.sh volta a instalar)
 node_modules/
+
+# Registo do install.sh
+install.log

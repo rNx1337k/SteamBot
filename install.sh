@@ -10,7 +10,12 @@ fi
 
 BOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BOT_USER="${SUDO_USER:-pi}"
-echo "==> Pasta: $BOT_DIR | Utilizador: $BOT_USER"
+
+# Se a ligação SSH cair a meio (ex.: o Wi-Fi religa), a instalação continua até ao fim.
+# Tudo fica registado em install.log para ver depois: tail install.log
+trap '' HUP
+exec > >(tee --output-error=warn -a "$BOT_DIR/install.log") 2>&1
+echo "==> $(date '+%F %T') Pasta: $BOT_DIR | Utilizador: $BOT_USER"
 
 echo "==> Node.js (o do repositório Raspberry Pi OS funciona em ARMv6)"
 apt-get update
@@ -59,11 +64,12 @@ apt-get install -y iw
 systemctl enable --now wifi-powersave-off.service || true
 # No Bookworm o NetworkManager volta a ligar a poupança de energia quando o Wi-Fi religa
 if [ -d /etc/NetworkManager/conf.d ]; then
-    cat > /etc/NetworkManager/conf.d/wifi-powersave-off.conf <<EOF2
-[connection]
-wifi.powersave = 2
-EOF2
-    systemctl reload NetworkManager || true
+    NM_CONF=/etc/NetworkManager/conf.d/wifi-powersave-off.conf
+    # Só recarrega se mudou: o reload pode cortar o Wi-Fi (e a sessão SSH) por uns segundos
+    if ! grep -qs 'wifi.powersave = 2' "$NM_CONF"; then
+        printf '[connection]\nwifi.powersave = 2\n' > "$NM_CONF"
+        systemctl reload NetworkManager || true
+    fi
 fi
 
 echo "==> Watchdog de hardware (reinicia o Pi se o sistema bloquear)"
