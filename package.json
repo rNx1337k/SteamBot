@@ -1,6 +1,6 @@
 {
   "name": "steam-bot",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "24/7 Steam hour booster for multiple accounts, controlled from Telegram. Built for the Raspberry Pi.",
   "main": "bot.js",
   "scripts": {

@@ -3,6 +3,15 @@
 All notable changes to SteamBot are listed here.
 The project follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
+## [0.9.1] - 2026-12-01
+
+### Fixed
+- Installer: `apt` could stop to ask a question (e.g. which services to restart) and hang the install, or swallow the answers meant for the setup wizard. It now never asks.
+- Installer: a stuck package download no longer hangs the install; it times out after 30 s and retries.
+
+### Testing
+- CI now installs the bot from scratch on a clean Linux machine, answers the setup wizard like a person, and checks the config files, their permissions, the services and a second run of the installer.
+
 ## [0.9.0] - 2026-12-01
 
 First public release. Fully working and in daily use; version 1.0.0 will follow once the remaining improvements are done.
@@ -27,4 +36,5 @@ First public release. Fully working and in daily use; version 1.0.0 will follow 
 ### Testing
 - CI on every change: syntax check, ShellCheck, a startup test and a test of every Telegram command against a fake Steam and Telegram.
 
+[0.9.1]: https://github.com/rNx1337k/SteamBot/releases/tag/v0.9.1
 [0.9.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v0.9.0
