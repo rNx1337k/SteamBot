@@ -1,0 +1,28 @@
+#!/usr/bin/expect -f
+# Runs install.sh and answers the setup wizard one question at a time, like a person typing.
+# Used by CI. Expects the bot token in the TOKEN environment variable.
+set timeout 900
+
+proc ask {prompt answer} {
+    expect {
+        $prompt { send -- "$answer\r" }
+        timeout { puts "\nTIMEOUT waiting for: $prompt"; exit 1 }
+        eof     { puts "\nEOF waiting for: $prompt"; exit 1 }
+    }
+}
+
+spawn sudo bash install.sh
+ask "Bot token: "                $env(TOKEN)
+ask "Telegram ID(s): "           "1"
+ask "Add a Steam account now?"   "y"
+ask "Steam username: "           "account1"
+ask "Steam password: "           {secret pass"1}
+ask "separated by spaces"        "730 440"
+ask "Add a Steam account now?"   "n"
+
+expect {
+    "Installed" {}
+    timeout { puts "\nTIMEOUT waiting for the install to finish"; exit 1 }
+    eof     { puts "\nEOF before the install finished"; exit 1 }
+}
+expect eof

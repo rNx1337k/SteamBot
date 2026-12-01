@@ -56,11 +56,10 @@ jobs:
 
       - name: Run install.sh with the setup wizard
         run: |
+          sudo apt-get install -y expect >/dev/null
           TOKEN="123456789:$(head -c 40 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 35)"
-          # token, Telegram ID, add an account? yes, username, password, games, add another? no
-          printf '%s\n1\ny\naccount1\nsecret pass"1\n730 440\nn\n' "$TOKEN" \
-            | timeout 600 script -qec "sudo bash install.sh" /dev/null | tee wizard.log
           echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+          TOKEN="$TOKEN" expect test/install-wizard.exp
 
       - name: Check the result
         run: |
