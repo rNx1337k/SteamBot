@@ -553,6 +553,7 @@ function addEntry(account, loginDelay) {
 
 // ---------- Updates (git) ----------
 const VERSION_FILE = path.join(DATA_DIR, 'version');
+const VERSION = `v${readJson(path.join(__dirname, 'package.json'), {}).version || '0.0.0'}`;
 
 function gitVersion() {
     try {
@@ -831,7 +832,7 @@ function handleMessage(msg) {
             });
             const mem = Math.round(process.memoryUsage().rss / 1048576);
             const up = Math.round(process.uptime() / 3600 * 10) / 10;
-            send(chatId, `🚀 Status:\nAnti-ban: ${state.antiBanMode ? 'on' : 'off'}\nRAM: ${mem} MB | Uptime: ${up} h\n\n👥 Accounts:\n${lines.join('\n')}`);
+            send(chatId, `🚀 Status (${VERSION}):\nAnti-ban: ${state.antiBanMode ? 'on' : 'off'}\nRAM: ${mem} MB | Uptime: ${up} h\n\n👥 Accounts:\n${lines.join('\n')}`);
             break;
         }
         case '/code': {
@@ -1041,9 +1042,9 @@ if (duplicateAccounts.length) {
         let previous = null;
         try { previous = fs.readFileSync(VERSION_FILE, 'utf8').trim(); } catch {}
         if (version !== previous) {
-            if (previous) notify(`🆕 Bot updated to: ${version}`);
+            if (previous) notify(`🆕 Bot updated to ${VERSION}: ${version}`);
             try { fs.writeFileSync(VERSION_FILE, version); } catch {}
         }
     }
 }
-log(`🤖 Bot started with ${entries.size} account(s).`);
+log(`🤖 Bot started (${VERSION}) with ${entries.size} account(s).`);

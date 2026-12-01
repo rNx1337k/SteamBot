@@ -1,0 +1,30 @@
+# Changelog
+
+All notable changes to SteamBot are listed here.
+The project follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
+
+## [0.9.0] - 2026-12-01
+
+First public release. Fully working and in daily use; version 1.0.0 will follow once the remaining improvements are done.
+
+### Features
+- Idle up to 32 games per account, on multiple Steam accounts at the same time.
+- Full control from Telegram: `/status`, `/hours`, `/listgames`, `/start`, `/stop`, `/addgame`, `/removegame`, `/title`, `/persona`, `/kick`, `/mod antiban`.
+- Add and remove Steam accounts from Telegram with `/addaccount` and `/removeaccount`.
+- Saved Steam sessions: restarts never ask for a Steam Guard code.
+- Steam Guard codes over Telegram (`/code`) or fully automatic with a `shared_secret` (`/secret`).
+- Optional anti-ban mode with pauses and game rotation.
+- Automatic updates from GitHub every 6 hours, or on demand with `/update`.
+- Setup wizard in `install.sh`: asks for the Telegram token, Telegram ID and Steam accounts.
+- Version shown in `/status` and in the update message.
+
+### Reliability
+- Auto-reconnect and detection of dead connections.
+- Hardware watchdog and Wi-Fi power saving turned off on the Raspberry Pi.
+- SD-card-safe file writes and a backup of every saved session.
+- Updates are only installed after passing CI, and roll back automatically if the new version fails on the Pi.
+
+### Testing
+- CI on every change: syntax check, ShellCheck, a startup test and a test of every Telegram command against a fake Steam and Telegram.
+
+[0.9.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v0.9.0

@@ -10,6 +10,7 @@
 ![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)
 ![CI](https://img.shields.io/github/actions/workflow/status/rNx1337k/SteamBot/ci.yml?branch=main&style=for-the-badge&label=CI)
+[![Release](https://img.shields.io/github/v/release/rNx1337k/SteamBot?style=for-the-badge&color=66c0f4)](https://github.com/rNx1337k/SteamBot/releases/latest)
 
 **Set it up once and forget about it.**<br>
 SteamBot logs into your accounts, idles your games, recovers from network drops and updates itself.<br>
@@ -241,6 +242,7 @@ systemctl list-timers steambot-update     # next automatic update
 | `bot.js` | The bot (Steam + Telegram) |
 | `install.sh` | Raspberry Pi installer |
 | `update.sh` | Update from GitHub, with rollback |
+| `CHANGELOG.md` | What changed in each version |
 | `steambot.service` | systemd service (starts with the Pi) |
 | `.github/workflows/ci.yml` | Tests every change before the Pi installs it |
 | `test/commands.test.js` | Tests every Telegram command against a fake Steam and Telegram |

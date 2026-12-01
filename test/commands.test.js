@@ -109,6 +109,7 @@ async function check(name, text, expected, from) {
 
     await check('unauthorized user is refused', '/status', 'not allowed', 2);
     await check('/status shows the account online with a session', '/status', /acc1: 🟢 online \| boost on .*🔑/);
+    await check('/status shows the version', '/status', /Status \(v\d+\.\d+\.\d+\)/);
     await check('/help lists commands', '/help', 'Available commands');
     await check('/listgames shows game names', '/listgames', 'Counter-Strike 2 (730)');
     await check('/addgame adds', '/addgame acc1 440', '440 added to acc1');
