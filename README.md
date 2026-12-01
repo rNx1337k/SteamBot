@@ -35,8 +35,6 @@ You only open Telegram when you want to check on it.
 - 🔐 Steam Guard codes requested only when needed
 - 🆕 Notifies you when it updates itself
 
-> 🇵🇹 The bot currently replies in **Portuguese**. All commands are listed below in English.
-
 </td>
 </tr>
 </table>
@@ -169,7 +167,7 @@ sudo bash install.sh
 | Command | Description |
 |---|---|
 | `/addaccount <account> <password> [secret]` | Add an account (your message is deleted right away) |
-| `/removeaccount <account> confirmar` | Remove an account and its saved session |
+| `/removeaccount <account> confirm` | Remove an account and its saved session |
 | `/code <account> <code>` | Send a Steam Guard code |
 | `/secret <account> <shared_secret\|off>` | Enable automatic codes |
 | `/restart <account\|all>` | Force a new login |
@@ -194,7 +192,7 @@ sudo bash install.sh
 
 Every 6 hours (or when you send `/update`) the Pi checks GitHub for a new version, tests it and restarts the bot.
 **If the new code has errors, it rolls back to the previous version automatically.**
-You get a Telegram message: **🆕 Bot atualizado para: ...**
+You get a Telegram message: **🆕 Bot updated to: ...**
 
 ---
 

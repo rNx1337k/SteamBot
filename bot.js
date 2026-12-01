@@ -79,16 +79,16 @@ const AUTHORIZED_USERS = (process.env.AUTHORIZED_USERS || '')
     .split(',').map(id => parseInt(id.trim(), 10)).filter(Number.isFinite);
 
 if (!TELEGRAM_TOKEN || !AUTHORIZED_USERS.length) {
-    log('❌ TELEGRAM_TOKEN ou AUTHORIZED_USERS em falta no .env');
+    log('❌ TELEGRAM_TOKEN or AUTHORIZED_USERS missing from .env');
     process.exit(78); // systemd não reinicia com este código (erro de configuração)
 }
 
 let config;
 try {
     config = readJson(ACCOUNTS_FILE);
-    if (!Array.isArray(config.accounts)) throw new Error('falta a lista "accounts"');
+    if (!Array.isArray(config.accounts)) throw new Error('missing the "accounts" list');
 } catch (err) {
-    log(`❌ Erro ao ler accounts.json: ${err.message}`);
+    log(`❌ Error reading accounts.json: ${err.message}`);
     process.exit(78);
 }
 // Corrige ficheiros que já tenham ficado com permissões abertas por versões anteriores
@@ -130,7 +130,7 @@ function saveState() {
             accounts: state.accounts
         });
     } catch (err) {
-        log(`⚠️ Erro ao gravar boosting.json: ${err.message}`);
+        log(`⚠️ Error saving boosting.json: ${err.message}`);
     }
 }
 
@@ -138,7 +138,7 @@ function saveConfig() {
     try {
         writeJsonAtomic(ACCOUNTS_FILE, config);
     } catch (err) {
-        log(`⚠️ Erro ao gravar accounts.json: ${err.message}`);
+        log(`⚠️ Error saving accounts.json: ${err.message}`);
     }
 }
 
@@ -178,7 +178,7 @@ function saveToken(username, token) {
         fs.renameSync(tmp, file);
         fsyncDir(TOKENS_DIR);
     } catch (err) {
-        log(`⚠️ Erro ao gravar token: ${err.message}`);
+        log(`⚠️ Error saving token: ${err.message}`);
     }
 }
 
@@ -219,7 +219,7 @@ async function send(chatId, text) {
         try {
             await bot.sendMessage(chatId, part);
         } catch (err) {
-            log(`⚠️ Falha ao enviar mensagem Telegram: ${err.message}`);
+            log(`⚠️ Failed to send Telegram message: ${err.message}`);
             return;
         }
     }
@@ -264,7 +264,7 @@ async function fetchOwned(entry) {
         entry.client.getUserOwnedApps(entry.client.steamID, {
             filterAppids: games, includePlayedFreeGames: true, includeFreeSub: true, includeAppInfo: true
         }),
-        sleep(20000).then(() => { throw new Error('sem resposta do Steam'); })
+        sleep(20000).then(() => { throw new Error('no response from Steam'); })
     ]);
     const owned = new Map();
     for (const app of (res && res.apps) || []) {
@@ -308,10 +308,10 @@ function applyGames(entry, announce = false) {
     }
 
     safeGamesPlayed(entry, games);
-    log(`🎮 ${username} a farmar: ${fmtGames(games)}`);
+    log(`🎮 ${username} idling: ${fmtGames(games)}`);
     if (announce || !entry.announced) {
         entry.announced = true;
-        notify(`🎮 ${username} está a farmar os jogos: ${fmtGames(games)}`);
+        notify(`🎮 ${username} is idling: ${fmtGames(games)}`);
     }
 
     if (state.antiBanMode) scheduleRotation(entry);
@@ -357,7 +357,7 @@ function notifyError(entry, text) {
 function scheduleRetry(entry, delay) {
     if (shuttingDown) return;
     clearTimeout(entry.retryTimer);
-    log(`⏳ ${entry.account.username}: nova tentativa em ${Math.round(delay / 1000)}s`);
+    log(`⏳ ${entry.account.username}: retrying in ${Math.round(delay / 1000)}s`);
     entry.retryTimer = setTimeout(() => {
         entry.retryTimer = null;
         doLogOn(entry);
@@ -374,7 +374,7 @@ function doLogOn(entry) {
     entry.usingToken = !!token;
     entry.loggingIn = true;
     entry.loginStartedAt = Date.now();
-    log(`🔄 A logar ${username}${token ? ' (refresh token)' : ''}...`);
+    log(`🔄 Logging in ${username}${token ? ' (refresh token)' : ''}...`);
 
     try {
         entry.client.logOn(token ? { refreshToken: token } : { accountName: username, password });
@@ -396,21 +396,21 @@ function createClient(entry) {
     client.on('refreshToken', token => {
         const hadToken = !!readToken(username);
         saveToken(username, token);
-        log(`🔑 Sessão guardada: ${username}`);
-        if (!hadToken) notify(`🔑 Sessão de ${username} guardada. A partir de agora os reinícios não pedem Steam Guard.`);
+        log(`🔑 Session saved: ${username}`);
+        if (!hadToken) notify(`🔑 Session for ${username} saved. Restarts will no longer ask for Steam Guard.`);
     });
 
     client.on('steamGuard', async (domain, callback, lastCodeWrong) => {
         try {
-            if (entry.usingToken) log(`⚠️ ${username}: o Steam pediu código mesmo com sessão guardada.`);
+            if (entry.usingToken) log(`⚠️ ${username}: Steam asked for a code even with a saved session.`);
             if (!domain && account.sharedSecret) {
                 if (lastCodeWrong) {
                     // shared secret errado gerava um código novo a cada 30s, sem fim, até o Steam bloquear a conta
                     if (++entry.wrongCodes >= MAX_WRONG_CODES) {
-                        log(`🩺 ${username}: ${entry.wrongCodes} códigos 2FA errados seguidos, a parar.`);
-                        notify(`❌ ${username}: o Steam rejeitou ${entry.wrongCodes} códigos automáticos seguidos. ` +
-                            `O shared secret deve estar errado — corrige com /secret ${username} <shared_secret>. ` +
-                            `Nova tentativa em ${GUARD_RETRY / 60000} min.`);
+                        log(`🩺 ${username}: ${entry.wrongCodes} wrong 2FA codes in a row, stopping.`);
+                        notify(`❌ ${username}: Steam rejected ${entry.wrongCodes} automatic codes in a row. ` +
+                            `The shared secret is probably wrong — fix it with /secret ${username} <shared_secret>. ` +
+                            `Retrying in ${GUARD_RETRY / 60000} min.`);
                         entry.wrongCodes = 0;
                         resetClient(entry, GUARD_RETRY);
                         return;
@@ -425,8 +425,8 @@ function createClient(entry) {
             entry.pendingGuard = callback;
             entry.pendingGuardMobile = !domain;
             entry.pendingGuardAt = Date.now();
-            notify(`🔐 Código Steam Guard ${domain ? `(email ${domain})` : '(app móvel)'} necessário para ${username}` +
-                `${lastCodeWrong ? ' — o código anterior estava errado' : ''}.\nResponde com: /code ${username} <código>`);
+            notify(`🔐 Steam Guard code ${domain ? `(email ${domain})` : '(mobile app)'} needed for ${username}` +
+                `${lastCodeWrong ? ' — the previous code was wrong' : ''}.\nReply with: /code ${username} <code>`);
         } catch (err) {
             log(`⚠️ steamGuard (${username}): ${err.message}`);
         }
@@ -442,11 +442,11 @@ function createClient(entry) {
         entry.lastNotifyText = null;
         entry.pendingGuard = null;
         entry.blocked = false;
-        log(`✅ Logado: ${username}`);
+        log(`✅ Logged in: ${username}`);
         setPersona(entry);
         // vai buscar os nomes dos jogos antes de anunciar (máx. 20s; se falhar, mostra só os IDs)
         fetchOwned(entry)
-            .catch(err => log(`⚠️ Nomes dos jogos (${username}): ${err.message}`))
+            .catch(err => log(`⚠️ Game names (${username}): ${err.message}`))
             .finally(() => { if (entry.client === client) applyGames(entry); });
     });
 
@@ -457,7 +457,7 @@ function createClient(entry) {
         // autoRelogin do steam-user trata da reconexão; o watchdog cobre o caso de ficar preso
         entry.loggingIn = true;
         entry.loginStartedAt = Date.now();
-        log(`🔌 ${username} desconectado (${msg || eresult}). A reconectar automaticamente...`);
+        log(`🔌 ${username} disconnected (${msg || eresult}). Reconnecting automatically...`);
     });
 
     client.on('error', err => {
@@ -489,18 +489,18 @@ function createClient(entry) {
             entry.attempts++;
         }
 
-        log(`❌ Erro (${username}): ${err.message}`);
-        notifyError(entry, `❌ Erro (${username}): ${err.message}\nNova tentativa em ${Math.round(delay / 60000) || 1} min.`);
+        log(`❌ Error (${username}): ${err.message}`);
+        notifyError(entry, `❌ Error (${username}): ${err.message}\nRetrying in ${Math.round(delay / 60000) || 1} min.`);
         scheduleRetry(entry, delay);
     });
 
     client.on('playingState', blocked => {
         if (blocked && !entry.blocked) {
             entry.blocked = true;
-            log(`⏸️ ${username} está a jogar noutro dispositivo.`);
+            log(`⏸️ ${username} is playing on another device.`);
         } else if (!blocked && entry.blocked) {
             entry.blocked = false;
-            log(`▶️ ${username} libertado, a retomar boost.`);
+            log(`▶️ ${username} is free again, resuming.`);
             setTimeout(() => applyGames(entry), 5000);
         }
     });
@@ -562,17 +562,17 @@ function gitVersion() {
 
 let updating = false;
 function runUpdate(chatId) {
-    if (updating) { send(chatId, 'ℹ️ Já há uma atualização a decorrer.'); return; }
+    if (updating) { send(chatId, 'ℹ️ An update is already running.'); return; }
     updating = true;
-    send(chatId, '🔄 A procurar atualizações...');
+    send(chatId, '🔄 Checking for updates...');
     execFile('bash', [path.join(__dirname, 'update.sh')], { cwd: __dirname, timeout: 20 * 60 * 1000 }, (err, stdout, stderr) => {
         updating = false;
         const out = `${stdout}${stderr}`.trim().split('\n').slice(-8).join('\n');
         const code = err ? err.code : 0;
         if (code === 10) { send(chatId, `✅ ${out}`); return; }
-        if (code !== 0) { send(chatId, `❌ Atualização falhou (o bot continua na versão atual):\n${out}`); return; }
+        if (code !== 0) { send(chatId, `❌ Update failed (the bot stays on the current version):\n${out}`); return; }
         log(`🆕 ${out}`);
-        send(chatId, `🆕 ${out}\n♻️ A reiniciar o bot (volta em ~30 s)...`)
+        send(chatId, `🆕 ${out}\n♻️ Restarting the bot (back in ~30 s)...`)
             .finally(() => shutdown('update'));
     });
 }
@@ -594,61 +594,61 @@ function targets(arg) {
     return e ? [e] : null;
 }
 
-const HELP = `💡 Comandos disponíveis:
-/mod antiban - Liga/desliga a pausa e rotação a cada ~2h.
-/start <username|all> - Inicia o boost.
-/stop <username|all> - Para o boost.
-/restart <username|all> - Força novo login.
-/addaccount <username> <password> [shared_secret] - Adiciona uma conta.
-/removeaccount <username> confirmar - Remove uma conta.
-/addgame <username> <game_id> [game_id...] - Adiciona jogos.
-/removegame <username> <game_id> [game_id...] - Remove jogos.
-/listgames - Lista os jogos de todas as contas.
-/hours [username|all] - Horas acumuladas em cada jogo.
-/status - Estado do boost e das contas.
-/code <username> <codigo> - Envia o código Steam Guard.
-/secret <username> <shared_secret|off> - Códigos Steam Guard automáticos.
-/persona <username|all> <online|away|busy|snooze|invisible|offline> - Estado do perfil.
-/title <username|all> <texto|off> - Título personalizado ("a jogar: texto").
-/kick <username|all> - Liga/desliga expulsar outras sessões de jogo.
-/update - Atualiza o bot a partir do GitHub.
-/help - Mostra esta lista.`;
+const HELP = `💡 Available commands:
+/mod antiban - Toggle pauses and game rotation every ~2h.
+/start <username|all> - Start idling.
+/stop <username|all> - Stop idling.
+/restart <username|all> - Force a new login.
+/addaccount <username> <password> [shared_secret] - Add an account.
+/removeaccount <username> confirm - Remove an account.
+/addgame <username> <game_id> [game_id...] - Add games.
+/removegame <username> <game_id> [game_id...] - Remove games.
+/listgames - List the games on every account.
+/hours [username|all] - Total hours on each game.
+/status - Bot and account status.
+/code <username> <code> - Send a Steam Guard code.
+/secret <username> <shared_secret|off> - Automatic Steam Guard codes.
+/persona <username|all> <online|away|busy|snooze|invisible|offline> - Profile status.
+/title <username|all> <text|off> - Custom "playing: text" title.
+/kick <username|all> - Toggle kicking other game sessions.
+/update - Update the bot from GitHub.
+/help - Show this list.`;
 
 // Menu que o Telegram mostra ao escrever "/"
 const BOT_COMMANDS = [
-    ['status', 'Estado do boost e das contas'],
-    ['hours', 'Horas acumuladas em cada jogo'],
-    ['listgames', 'Lista os jogos de todas as contas'],
-    ['start', 'Inicia o boost: /start <conta|all>'],
-    ['stop', 'Para o boost: /stop <conta|all>'],
-    ['restart', 'Força novo login: /restart <conta|all>'],
-    ['addaccount', 'Adiciona conta: /addaccount <conta> <password> [secret]'],
-    ['removeaccount', 'Remove conta: /removeaccount <conta> confirmar'],
-    ['addgame', 'Adiciona jogos: /addgame <conta> <id...>'],
-    ['removegame', 'Remove jogos: /removegame <conta> <id...>'],
-    ['code', 'Código Steam Guard: /code <conta> <código>'],
-    ['persona', 'Estado do perfil: /persona <conta|all> <estado>'],
-    ['title', 'Título personalizado: /title <conta|all> <texto|off>'],
-    ['kick', 'Expulsar outras sessões: /kick <conta|all>'],
-    ['secret', 'Shared secret: /secret <conta> <secret|off>'],
+    ['status', 'Bot and account status'],
+    ['hours', 'Total hours on each game'],
+    ['listgames', 'List the games on every account'],
+    ['start', 'Start idling: /start <account|all>'],
+    ['stop', 'Stop idling: /stop <account|all>'],
+    ['restart', 'Force a new login: /restart <account|all>'],
+    ['addaccount', 'Add an account: /addaccount <account> <password> [secret]'],
+    ['removeaccount', 'Remove an account: /removeaccount <account> confirm'],
+    ['addgame', 'Add games: /addgame <account> <id...>'],
+    ['removegame', 'Remove games: /removegame <account> <id...>'],
+    ['code', 'Steam Guard code: /code <account> <code>'],
+    ['persona', 'Profile status: /persona <account|all> <state>'],
+    ['title', 'Custom title: /title <account|all> <text|off>'],
+    ['kick', 'Kick other sessions: /kick <account|all>'],
+    ['secret', 'Shared secret: /secret <account> <secret|off>'],
     ['mod', 'Anti-ban: /mod antiban'],
-    ['update', 'Atualiza o bot a partir do GitHub'],
-    ['help', 'Lista de comandos']
+    ['update', 'Update the bot from GitHub'],
+    ['help', 'List all commands']
 ].map(([command, description]) => ({ command, description }));
 
 async function sendHours(chatId, list) {
     const blocks = [];
     for (const e of list) {
         const name = e.account.username;
-        if (!sanitizeGames(e.account.games).length) { blocks.push(`👤 ${name}: sem jogos`); continue; }
+        if (!sanitizeGames(e.account.games).length) { blocks.push(`👤 ${name}: no games`); continue; }
         if (!e.connected) { blocks.push(`👤 ${name}: offline`); continue; }
         try {
             const res = await fetchOwned(e);
-            if (!res) { blocks.push(`👤 ${name}: ainda a ligar, tenta daqui a pouco`); continue; }
+            if (!res) { blocks.push(`👤 ${name}: still connecting, try again shortly`); continue; }
             const { games, owned } = res;
             const lines = games.map(id => {
                 const app = owned.get(id);
-                if (!app) return `• ${gameLabel(id)}: ⚠️ não está na biblioteca (não conta horas)`;
+                if (!app) return `• ${gameLabel(id)}: ⚠️ not in library (hours don't count)`;
                 return `• ${gameLabel(id)}: ${(app.playtime_forever / 60).toFixed(1)} h`;
             });
             blocks.push(`👤 ${name}:\n${lines.join('\n')}`);
@@ -656,7 +656,7 @@ async function sendHours(chatId, list) {
             blocks.push(`👤 ${name}: ❌ ${err.message}`);
         }
     }
-    send(chatId, `⏱️ Horas:\n\n${blocks.join('\n\n')}`);
+    send(chatId, `⏱️ Hours:\n\n${blocks.join('\n\n')}`);
 }
 
 function handleMessage(msg) {
@@ -665,7 +665,7 @@ function handleMessage(msg) {
     const fromId = msg.from && msg.from.id;
 
     if (!AUTHORIZED_USERS.includes(chatId) && !AUTHORIZED_USERS.includes(fromId)) {
-        send(chatId, '⛔ Não tens permissão para controlar este bot.');
+        send(chatId, '⛔ You are not allowed to control this bot.');
         return;
     }
 
@@ -679,7 +679,7 @@ function handleMessage(msg) {
             if (mode === 'antiban') {
                 state.antiBanMode = !state.antiBanMode;
                 for (const e of entries.values()) applyGames(e);
-                send(chatId, `🔄 Modo anti-ban ${state.antiBanMode ? 'ativado' : 'desativado'}.`);
+                send(chatId, `🔄 Anti-ban mode ${state.antiBanMode ? 'enabled' : 'disabled'}.`);
             } else {
                 send(chatId, '❌ Use: /mod antiban');
                 return;
@@ -691,14 +691,14 @@ function handleMessage(msg) {
         case '/stop': {
             if (!args[0]) { send(chatId, HELP); return; }
             const list = targets(args[0]);
-            if (!list) { send(chatId, '❌ Conta não encontrada.'); return; }
+            if (!list) { send(chatId, '❌ Account not found.'); return; }
             const on = cmd === '/start';
             for (const e of list) {
                 state.accounts[e.account.username] = on;
                 applyGames(e, on);
             }
             saveState();
-            send(chatId, on ? `🚀 Boost iniciado para ${args[0]}.` : `🛑 Boost parado para ${args[0]}.`);
+            send(chatId, on ? `🚀 Idling started for ${args[0]}.` : `🛑 Idling stopped for ${args[0]}.`);
             break;
         }
         case '/restart': {
@@ -708,7 +708,7 @@ function handleMessage(msg) {
             list.forEach((e, i) => setTimeout(() => {
                 if (entries.get(e.account.username) === e) resetClient(e);
             }, i * LOGIN_STAGGER));
-            send(chatId, `🔁 A reiniciar login de ${list.length} conta(s).`);
+            send(chatId, `🔁 Restarting login for ${list.length} account(s).`);
             break;
         }
         case '/addaccount': {
@@ -719,13 +719,13 @@ function handleMessage(msg) {
                 send(chatId, '❌ Use: /addaccount <username> <password> [shared_secret]');
                 return;
             }
-            if (findEntry(username)) { send(chatId, `❌ A conta ${username} já existe.`); return; }
+            if (findEntry(username)) { send(chatId, `❌ Account ${username} already exists.`); return; }
             if (['all', 'todas', 'todos'].includes(username.toLowerCase())) {
-                send(chatId, '❌ Esse nome está reservado para os comandos (/start all, ...).');
+                send(chatId, '❌ That name is reserved for commands (/start all, ...).');
                 return;
             }
             if (secret && !isValidSecret(secret)) {
-                send(chatId, '❌ Shared secret inválido (é o campo "shared_secret" do .maFile, 28 caracteres a acabar em "="). Podes omiti-lo.');
+                send(chatId, '❌ Invalid shared secret (it is the "shared_secret" field of the .maFile, 28 characters ending in "="). You can leave it out.');
                 return;
             }
             const account = { username, password, games: [] };
@@ -735,9 +735,9 @@ function handleMessage(msg) {
             state.accounts[username] = true;
             saveState();
             addEntry(account, 1000);
-            send(chatId, `✅ Conta ${username} adicionada, a fazer login...\n` +
-                `${secret ? '' : 'Se o Steam pedir código, responde com /code.\n'}` +
-                `Depois adiciona jogos com: /addgame ${username} <game_id>`);
+            send(chatId, `✅ Account ${username} added, logging in...\n` +
+                `${secret ? '' : 'If Steam asks for a code, reply with /code.\n'}` +
+                `Then add games with: /addgame ${username} <game_id>`);
             break;
         }
         case '/update':
@@ -746,10 +746,10 @@ function handleMessage(msg) {
         case '/removeaccount': {
             const [username, confirm] = args;
             const entry = findEntry(username);
-            if (!entry) { send(chatId, '❌ Use: /removeaccount <username> confirmar'); return; }
+            if (!entry) { send(chatId, '❌ Use: /removeaccount <username> confirm'); return; }
             const name = entry.account.username;
-            if ((confirm || '').toLowerCase() !== 'confirmar') {
-                send(chatId, `⚠️ Isto remove ${name} do bot e apaga a sessão guardada.\nPara confirmar: /removeaccount ${name} confirmar`);
+            if (!['confirm', 'confirmar'].includes((confirm || '').toLowerCase())) {
+                send(chatId, `⚠️ This removes ${name} from the bot and deletes its saved session.\nTo confirm: /removeaccount ${name} confirm`);
                 return;
             }
             disposeClient(entry);
@@ -759,8 +759,8 @@ function handleMessage(msg) {
             saveConfig();
             delete state.accounts[name];
             saveState();
-            log(`🗑️ Conta removida: ${name}`);
-            send(chatId, `🗑️ Conta ${name} removida.`);
+            log(`🗑️ Account removed: ${name}`);
+            send(chatId, `🗑️ Account ${name} removed.`);
             break;
         }
         case '/addgame':
@@ -769,11 +769,11 @@ function handleMessage(msg) {
             // aceita "730 440" e também "730,440"
             const ids = rawIds.join(',').split(',').filter(Boolean).map(Number);
             if (!username || !ids.length || ids.some(id => !Number.isInteger(id) || id <= 0)) {
-                send(chatId, `❌ Comando inválido. Use: ${cmd} <username> <game_id> [game_id...]`);
+                send(chatId, `❌ Invalid command. Use: ${cmd} <username> <game_id> [game_id...]`);
                 return;
             }
             const entry = findEntry(username);
-            if (!entry) { send(chatId, '❌ Conta não encontrada.'); return; }
+            if (!entry) { send(chatId, '❌ Account not found.'); return; }
             const acc = entry.account;
             acc.games = sanitizeGames(acc.games);
             // o título personalizado ocupa um dos 32 lugares; sem isto o último jogo era ignorado em silêncio
@@ -782,14 +782,14 @@ function handleMessage(msg) {
             const done = [], skipped = [];
             for (const id of [...new Set(ids)]) {
                 if (cmd === '/addgame') {
-                    if (acc.games.includes(id)) skipped.push(`${id} (já existe)`);
-                    else if (acc.games.length >= maxGames) skipped.push(`${id} (máx. ${maxGames} jogos)`);
+                    if (acc.games.includes(id)) skipped.push(`${id} (already added)`);
+                    else if (acc.games.length >= maxGames) skipped.push(`${id} (max. ${maxGames} games)`);
                     else { acc.games.push(id); done.push(id); }
                 } else if (acc.games.includes(id)) {
                     acc.games = acc.games.filter(g => g !== id);
                     done.push(id);
                 } else {
-                    skipped.push(`${id} (não existe)`);
+                    skipped.push(`${id} (not in list)`);
                 }
             }
             if (done.length) {
@@ -798,19 +798,19 @@ function handleMessage(msg) {
                 // atualiza os nomes em segundo plano
                 if (cmd === '/addgame') fetchOwned(entry).catch(() => {});
             }
-            const verb = cmd === '/addgame' ? 'adicionado(s) a' : 'removido(s) de';
+            const verb = cmd === '/addgame' ? 'added to' : 'removed from';
             send(chatId, [
                 done.length ? `✅ ${done.join(', ')} ${verb} ${acc.username}.` : '',
-                skipped.length ? `⚠️ Ignorado(s): ${skipped.join(', ')}` : ''
+                skipped.length ? `⚠️ Skipped: ${skipped.join(', ')}` : ''
             ].filter(Boolean).join('\n'));
             break;
         }
         case '/listgames': {
             const list = [...entries.values()].map(({ account: a }) => {
                 const games = sanitizeGames(a.games);
-                return `👤 ${a.username}:\n${games.length ? games.map(id => `🎮 ${gameLabel(id)}`).join('\n') : 'Nenhum jogo'}`;
+                return `👤 ${a.username}:\n${games.length ? games.map(id => `🎮 ${gameLabel(id)}`).join('\n') : 'No games'}`;
             }).join('\n\n');
-            send(chatId, `📋 Jogos:\n${list}`);
+            send(chatId, `📋 Games:\n${list}`);
             break;
         }
         case '/hours': {
@@ -821,29 +821,29 @@ function handleMessage(msg) {
         }
         case '/status': {
             const lines = [...entries.values()].map(e => {
-                const s = e.connected ? (e.blocked ? '⏸️ a jogar noutro sítio' : '🟢 online')
-                    : e.pendingGuard ? '🔐 à espera de código'
-                    : e.retryTimer ? '⏳ à espera para tentar' : '🟡 a ligar';
-                const alive = e.connected && e.lastAlive ? ` | ✔ há ${Math.round((Date.now() - e.lastAlive) / 60000)} min` : '';
-                const guard = readToken(e.account.username) ? '🔑' : '⚠️ sem sessão';
+                const s = e.connected ? (e.blocked ? '⏸️ playing elsewhere' : '🟢 online')
+                    : e.pendingGuard ? '🔐 waiting for code'
+                    : e.retryTimer ? '⏳ waiting to retry' : '🟡 connecting';
+                const alive = e.connected && e.lastAlive ? ` | ✔ ${Math.round((Date.now() - e.lastAlive) / 60000)} min ago` : '';
+                const guard = readToken(e.account.username) ? '🔑' : '⚠️ no session';
                 const auto = e.account.sharedSecret ? ' | 2FA auto' : '';
                 return `${e.account.username}: ${s} | boost ${state.accounts[e.account.username] ? 'on' : 'off'}${alive} | ${guard}${auto}`;
             });
             const mem = Math.round(process.memoryUsage().rss / 1048576);
             const up = Math.round(process.uptime() / 3600 * 10) / 10;
-            send(chatId, `🚀 Status:\nAnti-ban: ${state.antiBanMode ? 'on' : 'off'}\nRAM: ${mem} MB | Uptime: ${up} h\n\n👥 Contas:\n${lines.join('\n')}`);
+            send(chatId, `🚀 Status:\nAnti-ban: ${state.antiBanMode ? 'on' : 'off'}\nRAM: ${mem} MB | Uptime: ${up} h\n\n👥 Accounts:\n${lines.join('\n')}`);
             break;
         }
         case '/code': {
             const [username, code] = args;
             const entry = findEntry(username);
-            if (!entry) { send(chatId, '❌ Use: /code <username> <código>'); return; }
-            if (!entry.pendingGuard) { send(chatId, `ℹ️ Nenhum código pendente para ${entry.account.username}.`); return; }
-            if (!/^[a-zA-Z0-9]{5,7}$/.test(code || '')) { send(chatId, '❌ Código inválido. Apenas letras e números, entre 5 a 7 caracteres.'); return; }
+            if (!entry) { send(chatId, '❌ Use: /code <username> <code>'); return; }
+            if (!entry.pendingGuard) { send(chatId, `ℹ️ No pending code for ${entry.account.username}.`); return; }
+            if (!/^[a-zA-Z0-9]{5,7}$/.test(code || '')) { send(chatId, '❌ Invalid code. Letters and numbers only, 5 to 7 characters.'); return; }
             const cb = entry.pendingGuard;
             entry.pendingGuard = null;
             cb(code.toUpperCase());
-            send(chatId, `✅ Código enviado para a conta ${entry.account.username}.`);
+            send(chatId, `✅ Code sent for account ${entry.account.username}.`);
             break;
         }
         case '/secret': {
@@ -851,20 +851,20 @@ function handleMessage(msg) {
             bot.deleteMessage(chatId, msg.message_id).catch(() => {});
             const [username, secret] = args;
             const entry = findEntry(username);
-            if (!entry) { send(chatId, '❌ Use: /secret <username> <shared_secret>  (ou "off" para remover)'); return; }
+            if (!entry) { send(chatId, '❌ Use: /secret <username> <shared_secret>  (or "off" to remove it)'); return; }
             if ((secret || '').toLowerCase() === 'off') {
                 delete entry.account.sharedSecret;
                 saveConfig();
-                send(chatId, `✅ Shared secret removido de ${entry.account.username}.`);
+                send(chatId, `✅ Shared secret removed from ${entry.account.username}.`);
                 return;
             }
             let valid = false;
             try { valid = Buffer.from(secret || '', 'base64').length === 20; } catch {}
-            if (!valid) { send(chatId, '❌ Shared secret inválido (é o campo "shared_secret" do .maFile, 28 caracteres a acabar em "=").'); return; }
+            if (!valid) { send(chatId, '❌ Invalid shared secret (it is the "shared_secret" field of the .maFile, 28 characters ending in "=").'); return; }
             entry.account.sharedSecret = secret;
             entry.wrongCodes = 0;
             saveConfig();
-            send(chatId, `✅ Shared secret guardado para ${entry.account.username}. Os códigos Steam Guard passam a ser automáticos.`);
+            send(chatId, `✅ Shared secret saved for ${entry.account.username}. Steam Guard codes are now automatic.`);
             if (entry.pendingGuard && entry.pendingGuardMobile) {
                 const cb = entry.pendingGuard;
                 entry.pendingGuard = null;
@@ -884,20 +884,20 @@ function handleMessage(msg) {
                 if (e.connected) setPersona(e);
             }
             saveConfig();
-            send(chatId, `✅ Estado ${persona} aplicado a ${list.length} conta(s).`);
+            send(chatId, `✅ Status ${persona} applied to ${list.length} account(s).`);
             break;
         }
         case '/title': {
             const list = targets(args[0]);
             const title = args.slice(1).join(' ').slice(0, 64);
-            if (!list || !title) { send(chatId, '❌ Use: /title <username|all> <texto|off>'); return; }
+            if (!list || !title) { send(chatId, '❌ Use: /title <username|all> <text|off>'); return; }
             for (const e of list) {
                 if (title.toLowerCase() === 'off') delete e.account.customTitle;
                 else e.account.customTitle = title;
                 applyGames(e);
             }
             saveConfig();
-            send(chatId, title.toLowerCase() === 'off' ? '✅ Título removido.' : `✅ Título "${title}" aplicado.`);
+            send(chatId, title.toLowerCase() === 'off' ? '✅ Title removed.' : `✅ Title "${title}" applied.`);
             break;
         }
         case '/kick': {
@@ -908,14 +908,14 @@ function handleMessage(msg) {
                 applyGames(e);
             }
             saveConfig();
-            send(chatId, list.map(e => `${e.account.username}: expulsar outras sessões ${e.account.kickOtherSessions ? 'ON' : 'OFF'}`).join('\n'));
+            send(chatId, list.map(e => `${e.account.username}: kick other sessions ${e.account.kickOtherSessions ? 'ON' : 'OFF'}`).join('\n'));
             break;
         }
         case '/help':
             send(chatId, HELP);
             break;
         default:
-            send(chatId, '❓ Comando inválido. Usa /help para ver os comandos.');
+            send(chatId, '❓ Unknown command. Send /help to see all commands.');
     }
 }
 
@@ -923,7 +923,7 @@ bot.on('message', msg => {
     try {
         handleMessage(msg);
     } catch (err) {
-        log(`⚠️ Erro ao processar comando: ${err.stack || err.message}`);
+        log(`⚠️ Error handling command: ${err.stack || err.message}`);
     }
 });
 
@@ -950,10 +950,10 @@ async function probe(entry) {
                 if (games.length) safeGamesPlayed(entry, games);
             }
         } else if (++entry.probeFails >= PROBE_MAX_FAILS) {
-            log(`🩺 ${entry.account.username}: sessão sem resposta, a recriar ligação.`);
+            log(`🩺 ${entry.account.username}: session not responding, reconnecting.`);
             resetClient(entry);
         } else {
-            log(`🩺 ${entry.account.username}: sem resposta do Steam (${entry.probeFails}/${PROBE_MAX_FAILS}).`);
+            log(`🩺 ${entry.account.username}: no response from Steam (${entry.probeFails}/${PROBE_MAX_FAILS}).`);
         }
     } finally {
         entry.probing = false;
@@ -973,9 +973,9 @@ setInterval(() => {
     for (const entry of entries.values()) {
         // pedido de código sem resposta: sem isto a conta ficava presa para sempre
         if (entry.pendingGuard && Date.now() - entry.pendingGuardAt > GUARD_TIMEOUT) {
-            log(`🩺 ${entry.account.username}: código Steam Guard não recebido, a tentar de novo mais tarde.`);
-            notify(`⌛ O pedido de código Steam Guard de ${entry.account.username} expirou. ` +
-                `Nova tentativa em ${GUARD_RETRY / 60000} min (ou usa /restart ${entry.account.username}).`);
+            log(`🩺 ${entry.account.username}: Steam Guard code not received, will retry later.`);
+            notify(`⌛ The Steam Guard code request for ${entry.account.username} expired. ` +
+                `Retrying in ${GUARD_RETRY / 60000} min (or use /restart ${entry.account.username}).`);
             resetClient(entry, GUARD_RETRY);
             continue;
         }
@@ -983,12 +983,12 @@ setInterval(() => {
         if (!entry.loggingIn) {
             doLogOn(entry);
         } else if (Date.now() - entry.loginStartedAt > 10 * 60 * 1000) {
-            log(`🩺 ${entry.account.username} preso a ligar há >10 min, a recriar cliente.`);
+            log(`🩺 ${entry.account.username} stuck connecting for >10 min, recreating client.`);
             resetClient(entry);
         }
     }
     if (!bot.isPolling()) {
-        log('🩺 Polling do Telegram parado, a reiniciar.');
+        log('🩺 Telegram polling stopped, restarting it.');
         bot.startPolling().catch(err => log(`⚠️ startPolling: ${err.message}`));
     }
 }, 5 * 60 * 1000);
@@ -1008,7 +1008,7 @@ process.on('uncaughtException', err => {
 function shutdown(signal) {
     if (shuttingDown) return;
     shuttingDown = true;
-    log(`🛑 ${signal} recebido, a terminar...`);
+    log(`🛑 ${signal} received, shutting down...`);
     for (const entry of entries.values()) {
         stopRotation(entry);
         clearTimeout(entry.retryTimer);
@@ -1028,8 +1028,8 @@ for (const account of config.accounts) {
 saveState();
 bot.setMyCommands(BOT_COMMANDS).catch(err => log(`⚠️ setMyCommands: ${err.message}`));
 if (duplicateAccounts.length) {
-    log(`⚠️ Contas repetidas no accounts.json (ignoradas): ${duplicateAccounts.join(', ')}`);
-    notify(`⚠️ Contas repetidas no accounts.json foram ignoradas: ${duplicateAccounts.join(', ')}`);
+    log(`⚠️ Duplicate accounts in accounts.json (ignored): ${duplicateAccounts.join(', ')}`);
+    notify(`⚠️ Duplicate accounts in accounts.json were ignored: ${duplicateAccounts.join(', ')}`);
 }
 // Avisa quando arrancou numa versão nova (via /update ou atualização automática)
 {
@@ -1038,9 +1038,9 @@ if (duplicateAccounts.length) {
         let previous = null;
         try { previous = fs.readFileSync(VERSION_FILE, 'utf8').trim(); } catch {}
         if (version !== previous) {
-            if (previous) notify(`🆕 Bot atualizado para: ${version}`);
+            if (previous) notify(`🆕 Bot updated to: ${version}`);
             try { fs.writeFileSync(VERSION_FILE, version); } catch {}
         }
     }
 }
-log(`🤖 Bot iniciado com ${entries.size} conta(s).`);
+log(`🤖 Bot started with ${entries.size} account(s).`);
