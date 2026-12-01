@@ -16,6 +16,8 @@ BOT_USER="${SUDO_USER:-pi}"
 # apt must never stop to ask questions (e.g. "which services should be restarted?"):
 # it would hang the install, and it would read the answers meant for the setup wizard
 export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+# Slow or flaky connections: give up on a stuck download after 30 s and retry it
+APT_OPTS=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
 
 # If the SSH connection drops halfway (e.g. Wi-Fi reconnects), the install keeps going until the end.
 # Everything is logged to install.log so you can check it later: tail install.log
@@ -24,8 +26,8 @@ exec > >(tee --output-error=warn -a "$BOT_DIR/install.log") 2>&1
 echo "==> $(date '+%F %T') Folder: $BOT_DIR | User: $BOT_USER"
 
 echo "==> Node.js (the Raspberry Pi OS package works on ARMv6)"
-apt-get update
-apt-get install -y nodejs npm git curl
+apt-get "${APT_OPTS[@]}" update
+apt-get "${APT_OPTS[@]}" install -y nodejs npm git curl
 node -v
 # The dependencies need Node 16+. The "Legacy" image (Bullseye) ships Node 12:
 # the bot would install but fail to start.
@@ -131,7 +133,7 @@ RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target
 EOF
-apt-get install -y iw
+apt-get "${APT_OPTS[@]}" install -y iw
 systemctl enable wifi-powersave-off.service || true
 systemctl --no-block start wifi-powersave-off.service || true
 # On Bookworm and later, NetworkManager turns power saving back on when Wi-Fi reconnects
