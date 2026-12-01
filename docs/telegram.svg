@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="420" height="640" viewBox="0 0 420 640" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="chat" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0e1621"/>
+      <stop offset="1" stop-color="#121c28"/>
+    </linearGradient>
+  </defs>
+  <rect width="420" height="640" rx="28" fill="#17212b"/>
+  <rect x="10" y="10" width="400" height="620" rx="22" fill="url(#chat)"/>
+
+  <!-- header -->
+  <rect x="10" y="10" width="400" height="64" rx="22" fill="#17212b"/>
+  <rect x="10" y="50" width="400" height="24" fill="#17212b"/>
+  <circle cx="48" cy="42" r="20" fill="#66c0f4"/>
+  <text x="48" y="49" text-anchor="middle" font-size="18">🎮</text>
+  <text x="80" y="38" font-size="16" font-weight="700" fill="#ffffff">SteamBot</text>
+  <text x="80" y="58" font-size="13" fill="#6c7883">bot</text>
+
+  <!-- user msg -->
+  <rect x="300" y="92" width="96" height="36" rx="16" fill="#2b5278"/>
+  <text x="318" y="116" font-size="15" fill="#ffffff">/status</text>
+
+  <!-- status reply -->
+  <rect x="22" y="142" width="340" height="178" rx="16" fill="#182533"/>
+  <g font-size="14" fill="#e4ecf2">
+    <text x="38" y="168" font-weight="700">🚀 Status:</text>
+    <text x="38" y="190">Anti-ban: off</text>
+    <text x="38" y="210">RAM: 82 MB | Uptime: 128.5 h</text>
+    <text x="38" y="240" font-weight="700">👥 Contas:</text>
+    <text x="38" y="262">main_account: 🟢 online | boost on | 🔑</text>
+    <text x="38" y="284">alt_account: 🟢 online | boost on | 🔑</text>
+    <text x="38" y="306">smurf_account: ⏸️ a jogar noutro sítio | 🔑</text>
+  </g>
+
+  <!-- user msg -->
+  <rect x="196" y="336" width="200" height="36" rx="16" fill="#2b5278"/>
+  <text x="212" y="360" font-size="15" fill="#ffffff">/addgame alt_account 440</text>
+
+  <rect x="22" y="386" width="320" height="40" rx="16" fill="#182533"/>
+  <text x="38" y="411" font-size="14" fill="#e4ecf2">✅ 440 adicionado(s) a alt_account.</text>
+
+  <!-- notification -->
+  <rect x="22" y="440" width="364" height="64" rx="16" fill="#182533"/>
+  <text x="38" y="466" font-size="14" fill="#e4ecf2">🎮 alt_account está a farmar os jogos:</text>
+  <text x="38" y="488" font-size="14" fill="#66c0f4">Counter-Strike 2 (730), Team Fortress 2 (440)</text>
+
+  <rect x="22" y="518" width="364" height="40" rx="16" fill="#182533"/>
+  <text x="38" y="543" font-size="14" fill="#e4ecf2">🆕 Bot atualizado para: 51246fb Corrige bugs...</text>
+
+  <!-- input -->
+  <rect x="22" y="578" width="376" height="40" rx="20" fill="#17212b"/>
+  <text x="44" y="603" font-size="14" fill="#6c7883">Mensagem</text>
+</svg>

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="0.55" stop-color="#14233c"/>
+      <stop offset="1" stop-color="#1b2838"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#66c0f4"/>
+      <stop offset="1" stop-color="#26a5e4"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.8" cy="0.3" r="0.6">
+      <stop offset="0" stop-color="#66c0f4" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#66c0f4" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="360" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="24" fill="url(#glow)"/>
+
+  <!-- grid dots -->
+  <g fill="#66c0f4" opacity="0.08">
+    <circle cx="80" cy="60" r="2"/><circle cx="120" cy="60" r="2"/><circle cx="160" cy="60" r="2"/>
+    <circle cx="80" cy="100" r="2"/><circle cx="120" cy="100" r="2"/><circle cx="160" cy="100" r="2"/>
+    <circle cx="1040" cy="280" r="2"/><circle cx="1080" cy="280" r="2"/><circle cx="1120" cy="280" r="2"/>
+    <circle cx="1040" cy="320" r="2"/><circle cx="1080" cy="320" r="2"/><circle cx="1120" cy="320" r="2"/>
+  </g>
+
+  <!-- controller icon -->
+  <g transform="translate(90,118)">
+    <rect x="0" y="0" width="150" height="100" rx="44" fill="url(#accent)"/>
+    <rect x="30" y="44" width="34" height="12" rx="4" fill="#0b1220"/>
+    <rect x="41" y="33" width="12" height="34" rx="4" fill="#0b1220"/>
+    <circle cx="104" cy="40" r="8" fill="#0b1220"/>
+    <circle cx="120" cy="58" r="8" fill="#0b1220"/>
+  </g>
+
+  <text x="290" y="170" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="78" font-weight="800" fill="#ffffff">SteamBot</text>
+  <text x="292" y="218" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="28" fill="#c7d5e0">24/7 Steam hour booster for multiple accounts,</text>
+  <text x="292" y="254" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="28" fill="#c7d5e0">controlled from Telegram. Built for the Raspberry Pi.</text>
+
+  <!-- pills -->
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="18" font-weight="600">
+    <rect x="292" y="282" width="150" height="38" rx="19" fill="#66c0f4" fill-opacity="0.15" stroke="#66c0f4" stroke-opacity="0.5"/>
+    <text x="367" y="307" text-anchor="middle" fill="#66c0f4">32 games/acc</text>
+    <rect x="456" y="282" width="164" height="38" rx="19" fill="#26a5e4" fill-opacity="0.15" stroke="#26a5e4" stroke-opacity="0.5"/>
+    <text x="538" y="307" text-anchor="middle" fill="#26a5e4">Telegram control</text>
+    <rect x="634" y="282" width="150" height="38" rx="19" fill="#a4d007" fill-opacity="0.15" stroke="#a4d007" stroke-opacity="0.5"/>
+    <text x="709" y="307" text-anchor="middle" fill="#a4d007">Auto-updates</text>
+    <rect x="798" y="282" width="176" height="38" rx="19" fill="#c51a4a" fill-opacity="0.18" stroke="#e0436f" stroke-opacity="0.6"/>
+    <text x="886" y="307" text-anchor="middle" fill="#ff7a9c">Raspberry Pi ready</text>
+  </g>
+</svg>

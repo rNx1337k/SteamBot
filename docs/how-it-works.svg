@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="300" viewBox="0 0 1000 300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#66c0f4"/>
+    </marker>
+  </defs>
+  <rect width="1000" height="300" rx="20" fill="#0f1923"/>
+
+  <!-- Telegram -->
+  <rect x="40" y="90" width="200" height="120" rx="16" fill="#17212b" stroke="#26a5e4" stroke-width="2"/>
+  <text x="140" y="138" text-anchor="middle" font-size="32">📱</text>
+  <text x="140" y="172" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">Telegram</text>
+  <text x="140" y="194" text-anchor="middle" font-size="13" fill="#8f98a0">your commands</text>
+
+  <!-- Pi -->
+  <rect x="400" y="70" width="200" height="160" rx="16" fill="#17212b" stroke="#e0436f" stroke-width="2"/>
+  <text x="500" y="122" text-anchor="middle" font-size="32">🍓</text>
+  <text x="500" y="156" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">Raspberry Pi</text>
+  <text x="500" y="178" text-anchor="middle" font-size="13" fill="#8f98a0">SteamBot (24/7)</text>
+  <text x="500" y="198" text-anchor="middle" font-size="13" fill="#8f98a0">sessions · watchdog</text>
+
+  <!-- Steam -->
+  <rect x="760" y="90" width="200" height="120" rx="16" fill="#17212b" stroke="#66c0f4" stroke-width="2"/>
+  <text x="860" y="138" text-anchor="middle" font-size="32">🎮</text>
+  <text x="860" y="172" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">Steam</text>
+  <text x="860" y="194" text-anchor="middle" font-size="13" fill="#8f98a0">hours keep going up</text>
+
+  <!-- GitHub -->
+  <rect x="420" y="250" width="160" height="36" rx="10" fill="#17212b" stroke="#a4d007" stroke-width="2"/>
+  <text x="500" y="274" text-anchor="middle" font-size="14" font-weight="600" fill="#a4d007">GitHub · auto-update</text>
+
+  <line x1="244" y1="140" x2="394" y2="140" stroke="#66c0f4" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <line x1="396" y1="168" x2="246" y2="168" stroke="#66c0f4" stroke-width="2.5" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+  <text x="320" y="128" text-anchor="middle" font-size="13" fill="#c7d5e0">/status /addgame</text>
+  <text x="320" y="190" text-anchor="middle" font-size="13" fill="#c7d5e0">alerts · reports</text>
+
+  <line x1="604" y1="150" x2="754" y2="150" stroke="#66c0f4" stroke-width="2.5" marker-end="url(#arrow)"/>
+  <text x="680" y="138" text-anchor="middle" font-size="13" fill="#c7d5e0">"playing" up to</text>
+  <text x="680" y="172" text-anchor="middle" font-size="13" fill="#c7d5e0">32 games/account</text>
+
+  <text x="500" y="40" text-anchor="middle" font-size="20" font-weight="700" fill="#ffffff">How it works</text>
+</svg>

@@ -1,63 +1,40 @@
 <div align="center">
 
-# 🎮 SteamBot
+<img src="docs/banner.svg" alt="SteamBot" width="100%">
 
-### Farma horas na Steam 24/7, em várias contas, controlado pelo Telegram
+<br>
 
 ![Node.js](https://img.shields.io/badge/Node.js-16%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-Zero%20W-C51A4A?style=for-the-badge&logo=raspberrypi&logoColor=white)
 ![Steam](https://img.shields.io/badge/Steam-Hour%20Booster-000000?style=for-the-badge&logo=steam&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)
 
-**Liga e esquece.** O bot entra nas contas, farma os jogos, recupera de quedas de rede e atualiza-se sozinho.
-Tu só abres o Telegram quando quiseres saber como está.
+**Set it up once and forget about it.**<br>
+SteamBot logs into your accounts, idles your games, recovers from network drops and updates itself.<br>
+You only open Telegram when you want to check on it.
 
 </div>
 
 ---
 
-## ✨ Funcionalidades
+## 📸 Preview
 
 <table>
 <tr>
-<td width="50%" valign="top">
-
-### 🚀 Farm
-- Até **32 jogos por conta**, em simultâneo
-- **Várias contas** ao mesmo tempo
-- Título personalizado *"a jogar: ..."*
-- Estado do perfil: online, ausente, invisível...
-- Modo **anti-ban** opcional (pausas e rotação)
-
+<td width="45%" align="center">
+<img src="docs/telegram.svg" alt="Telegram chat with SteamBot" width="340">
 </td>
-<td width="50%" valign="top">
+<td width="55%" valign="top">
 
-### 📱 Telegram
-- Controlo total a partir do telemóvel
-- Adiciona e remove **contas e jogos** à distância
-- Vê as **horas acumuladas** em cada jogo
-- Avisos de erros e pedidos de código
-- Só responde a **utilizadores autorizados**
+### Everything from your phone
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
+- 📊 `/status` shows each account, uptime and RAM
+- 🎮 Add or remove games and accounts remotely
+- ⏱️ `/hours` shows the hours on every game
+- 🔐 Steam Guard codes requested only when needed
+- 🆕 Notifies you when it updates itself
 
-### 🔐 Steam Guard
-- **Sessão guardada**: os reinícios não pedem código
-- Códigos **automáticos** com `shared_secret`
-- Código pedido pelo Telegram quando é preciso
-- Proteção contra códigos errados em ciclo
-
-</td>
-<td width="50%" valign="top">
-
-### 🛡️ Fiabilidade
-- **Reconexão automática** e deteção de ligações mortas
-- **Watchdog** de hardware: reinicia o Pi se bloquear
-- Ficheiros gravados de forma segura no cartão SD
-- **Atualizações automáticas** a partir do GitHub, com reversão se algo falhar
+> 🇵🇹 The bot currently replies in **Portuguese**. All commands are listed below in English.
 
 </td>
 </tr>
@@ -65,137 +42,196 @@ Tu só abres o Telegram quando quiseres saber como está.
 
 ---
 
-## ⚡ Instalação rápida
+## ✨ Features
 
-> Testado num **Raspberry Pi Zero W** com Raspberry Pi OS Lite (32-bit). Funciona em qualquer Linux com systemd.
+<table>
+<tr>
+<td width="50%" valign="top">
 
-**1. Clona o projeto**
+### 🚀 Idling
+- Up to **32 games per account**
+- **Multiple accounts** at the same time
+- Custom *"playing: ..."* title
+- Profile status: online, away, invisible...
+- Optional **anti-ban** mode (pauses and game rotation)
+
+</td>
+<td width="50%" valign="top">
+
+### 📱 Telegram control
+- Full control from your phone
+- Add and remove **accounts and games** remotely
+- See **total hours** for every game
+- Alerts for errors and Steam Guard requests
+- Only answers **authorized users**
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### 🔐 Steam Guard
+- **Saved sessions**: restarts never ask for a code
+- **Automatic codes** with a `shared_secret`
+- Codes requested over Telegram when needed
+- Stops after repeated wrong codes (no account lockouts)
+
+</td>
+<td width="50%" valign="top">
+
+### 🛡️ Reliability
+- **Auto-reconnect** and dead-connection detection
+- **Hardware watchdog** reboots the Pi if it freezes
+- SD-card-safe file writes (no corruption on power loss)
+- **Auto-updates** from GitHub, with rollback on failure
+
+</td>
+</tr>
+</table>
+
+---
+
+## ⚙️ How it works
+
+<div align="center">
+<img src="docs/how-it-works.svg" alt="How SteamBot works" width="100%">
+</div>
+
+---
+
+## ⚡ Quick install
+
+> Tested on a **Raspberry Pi Zero W** running Raspberry Pi OS Lite (32-bit). Works on any Linux with systemd and Node.js 16+.
+
+**1. Clone the project**
 ```bash
-git clone git@github.com:rNx1337k/SteamBot.git && cd SteamBot
+git clone https://github.com/rNx1337k/SteamBot.git && cd SteamBot
 ```
 
-**2. Cria o `.env`**
+**2. Create `.env`**
 ```env
-TELEGRAM_TOKEN=token_do_@BotFather
-AUTHORIZED_USERS=o_teu_id_do_@userinfobot
+TELEGRAM_TOKEN=token_from_@BotFather
+AUTHORIZED_USERS=your_id_from_@userinfobot
 ```
 
-**3. Cria o `accounts.json`**
+**3. Create `accounts.json`**
 ```json
 {
   "accounts": [
-    { "username": "conta1", "password": "password1", "games": [730, 440] }
+    { "username": "account1", "password": "password1", "games": [730, 440] }
   ]
 }
 ```
-> 💡 Também podes começar com `"accounts": []` e adicionar as contas depois pelo Telegram com `/addaccount`.
+> 💡 You can also start with `"accounts": []` and add accounts later from Telegram with `/addaccount`.
 
-**4. Instala**
+**4. Install**
 ```bash
 sudo bash install.sh
 ```
 
-**5. Pronto!** Abre o teu bot no Telegram, carrega em **Start** e envia `/status`. 🎉
+**5. Done!** Open your bot on Telegram, press **Start** and send `/status`. 🎉
 
 ---
 
-## 💬 Comandos do Telegram
+## 💬 Telegram commands
 
 <details open>
-<summary><b>📊 Estado</b></summary>
+<summary><b>📊 Status</b></summary>
 
-| Comando | Descrição |
+| Command | Description |
 |---|---|
-| `/status` | Estado de cada conta, RAM e tempo ligado |
-| `/hours [conta\|all]` | Horas acumuladas em cada jogo |
-| `/listgames` | Jogos de cada conta |
+| `/status` | State of each account, RAM and uptime |
+| `/hours [account\|all]` | Total hours on each game |
+| `/listgames` | Games on each account |
 
 </details>
 
 <details open>
-<summary><b>🎮 Farm</b></summary>
+<summary><b>🎮 Idling</b></summary>
 
-| Comando | Descrição |
+| Command | Description |
 |---|---|
-| `/start <conta\|all>` | Inicia o farm |
-| `/stop <conta\|all>` | Para o farm |
-| `/addgame <conta> <id...>` | Adiciona jogos (ex.: `/addgame conta1 730 440`) |
-| `/removegame <conta> <id...>` | Remove jogos |
-| `/title <conta\|all> <texto\|off>` | Título personalizado *"a jogar: ..."* |
-| `/persona <conta\|all> <estado>` | `online` · `away` · `busy` · `snooze` · `invisible` · `offline` |
-| `/kick <conta\|all>` | Expulsa outras sessões de jogo da conta |
-| `/mod antiban` | Liga/desliga pausas e rotação a cada ~2h |
+| `/start <account\|all>` | Start idling |
+| `/stop <account\|all>` | Stop idling |
+| `/addgame <account> <id...>` | Add games (e.g. `/addgame account1 730 440`) |
+| `/removegame <account> <id...>` | Remove games |
+| `/title <account\|all> <text\|off>` | Custom *"playing: ..."* title |
+| `/persona <account\|all> <state>` | `online` · `away` · `busy` · `snooze` · `invisible` · `offline` |
+| `/kick <account\|all>` | Kick other game sessions on the account |
+| `/mod antiban` | Toggle pauses and rotation every ~2h |
 
 </details>
 
 <details open>
-<summary><b>👤 Contas e Steam Guard</b></summary>
+<summary><b>👤 Accounts & Steam Guard</b></summary>
 
-| Comando | Descrição |
+| Command | Description |
 |---|---|
-| `/addaccount <conta> <password> [secret]` | Adiciona uma conta (a mensagem é apagada logo) |
-| `/removeaccount <conta> confirmar` | Remove uma conta e a sessão guardada |
-| `/code <conta> <código>` | Envia um código Steam Guard |
-| `/secret <conta> <shared_secret\|off>` | Ativa os códigos automáticos |
-| `/restart <conta\|all>` | Força um novo login |
+| `/addaccount <account> <password> [secret]` | Add an account (your message is deleted right away) |
+| `/removeaccount <account> confirmar` | Remove an account and its saved session |
+| `/code <account> <code>` | Send a Steam Guard code |
+| `/secret <account> <shared_secret\|off>` | Enable automatic codes |
+| `/restart <account\|all>` | Force a new login |
 
 </details>
 
 <details open>
-<summary><b>⚙️ Sistema</b></summary>
+<summary><b>🔧 System</b></summary>
 
-| Comando | Descrição |
+| Command | Description |
 |---|---|
-| `/update` | Atualiza o bot a partir do GitHub |
-| `/help` | Lista de comandos |
+| `/update` | Update the bot from GitHub |
+| `/help` | List all commands |
 
 </details>
 
-> 💡 Os IDs dos jogos estão no link da loja Steam: `store.steampowered.com/app/`**`730`**`/` → CS2
+> 💡 Game IDs are in the Steam store link: `store.steampowered.com/app/`**`730`**`/` → Counter-Strike 2
 
 ---
 
-## 🔄 Atualizações automáticas
+## 🔄 Auto-updates
 
-```
- GitHub  ──►  Pi verifica de 6 em 6 h (ou /update)  ──►  testa o código novo  ──►  reinicia o bot
-                                                            │
-                                                            └── se tiver erros, volta à versão anterior
-```
-
-Recebes no Telegram: **🆕 Bot atualizado para: ...**
+Every 6 hours (or when you send `/update`) the Pi checks GitHub for a new version, tests it and restarts the bot.
+**If the new code has errors, it rolls back to the previous version automatically.**
+You get a Telegram message: **🆕 Bot atualizado para: ...**
 
 ---
 
-## 🛠️ Comandos úteis no Pi
+## 🛠️ Useful commands on the Pi
 
 ```bash
-journalctl -u steambot -f                 # logs em direto
-sudo systemctl restart steambot           # reiniciar o bot
-sudo systemctl status steambot            # estado do serviço
-systemctl list-timers steambot-update     # próxima atualização automática
+journalctl -u steambot -f                 # live logs
+sudo systemctl restart steambot           # restart the bot
+sudo systemctl status steambot            # service status
+systemctl list-timers steambot-update     # next automatic update
 ```
 
 ---
 
-## 📁 Estrutura
+## 📁 Project structure
 
-| Ficheiro | Função |
+| File | Purpose |
 |---|---|
-| `bot.js` | O bot (Steam + Telegram) |
-| `install.sh` | Instalador para o Raspberry Pi |
-| `update.sh` | Atualização a partir do GitHub |
-| `steambot.service` | Serviço systemd (arranca com o Pi) |
-| `.env` 🔒 | Token do Telegram e utilizadores autorizados |
-| `accounts.json` 🔒 | Contas Steam e jogos |
-| `data/` 🔒 | Sessões guardadas |
+| `bot.js` | The bot (Steam + Telegram) |
+| `install.sh` | Raspberry Pi installer |
+| `update.sh` | Update from GitHub, with rollback |
+| `steambot.service` | systemd service (starts with the Pi) |
+| `.env` 🔒 | Telegram token and authorized users |
+| `accounts.json` 🔒 | Steam accounts and games |
+| `data/` 🔒 | Saved sessions |
 
-> 🔒 **Privados:** contêm passwords e tokens. Ficam só no Pi e **nunca** são enviados para o GitHub.
+> 🔒 **Private files** contain passwords and tokens. They stay on your Pi and are **never** committed to GitHub (see `.gitignore`).
 
 ---
+
+## ⚠️ Disclaimer
+
+This project is not affiliated with Valve or Steam. Idling games may go against the Steam Subscriber Agreement. Use it at your own risk.
 
 <div align="center">
 
-Feito para correr num 🍓 Raspberry Pi, sem parar.
+<br>
+
+Made to run nonstop on a 🍓 Raspberry Pi.
 
 </div>
