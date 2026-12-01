@@ -45,3 +45,47 @@ jobs:
 
       - name: Command tests (fake Steam + fake Telegram)
         run: npm test
+
+  # Installs the bot from scratch on a clean Debian-based machine, answering the setup wizard like a person would
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Run install.sh with the setup wizard
+        run: |
+          TOKEN="123456789:$(head -c 40 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 35)"
+          # token, Telegram ID, add an account? yes, username, password, games, add another? no
+          printf '%s\n1\ny\naccount1\nsecret pass"1\n730 440\nn\n' "$TOKEN" \
+            | script -qec "sudo bash install.sh" /dev/null | tee wizard.log
+          echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+
+      - name: Check the result
+        run: |
+          set -x
+          tail -3 install.log
+          grep -q "✅ Installed" install.log
+          # config files created by the wizard, private
+          grep -qx "TELEGRAM_TOKEN=$TOKEN" .env
+          grep -qx "AUTHORIZED_USERS=1" .env
+          [ "$(stat -c %a .env)" = 600 ] && [ "$(stat -c %a accounts.json)" = 600 ]
+          node -e '
+            const a = require("./accounts.json").accounts;
+            if (a.length !== 1 || a[0].username !== "account1" || a[0].password !== "secret pass\"1"
+                || JSON.stringify(a[0].games) !== "[730,440]") { console.error(a); process.exit(1); }'
+          # the token must never be written to the log
+          ! grep -q "$TOKEN" install.log
+          # services
+          systemctl is-enabled steambot.service
+          systemctl is-enabled steambot-update.timer
+          for i in $(seq 1 30); do systemctl is-active --quiet steambot.service && break; sleep 2; done
+          sleep 10
+          systemctl is-active steambot.service
+          sudo journalctl -u steambot --no-pager | tail -20
+          sudo journalctl -u steambot --no-pager | grep -q "Bot started"
+
+      - name: Run the installer again (must be safe to repeat, skips the wizard)
+        run: |
+          sudo bash install.sh < /dev/null
+          grep -c "✅ Installed" install.log | grep -qx 2
+          systemctl is-active steambot.service
