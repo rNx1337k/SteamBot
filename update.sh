@@ -18,9 +18,10 @@ if [ "$OLD" = "$NEW" ]; then
     exit 10
 fi
 
-# o npm pode ter reescrito o package-lock.json; não é uma alteração real
-git checkout --quiet -- package-lock.json 2>/dev/null
-git merge --ff-only --quiet "origin/$BRANCH" || { echo "Há alterações locais que impedem a atualização (git status)."; exit 1; }
+# O Pi nunca tem alterações próprias ao código: fica sempre igual ao GitHub.
+# (reset em vez de merge: funciona mesmo que o histórico do GitHub tenha sido reescrito.
+#  O .env, o accounts.json e a pasta data/ não são tocados, porque o git ignora-os.)
+git reset --hard --quiet "origin/$BRANCH" || { echo "Não foi possível aplicar a versão nova."; exit 1; }
 
 rollback() {
     echo "$1 A voltar à versão anterior."
