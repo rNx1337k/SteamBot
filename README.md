@@ -8,6 +8,7 @@
 ![Raspberry Pi](https://img.shields.io/badge/Raspberry%20Pi-Zero%20W-C51A4A?style=for-the-badge&logo=raspberrypi&logoColor=white)
 ![Steam](https://img.shields.io/badge/Steam-Hour%20Booster-000000?style=for-the-badge&logo=steam&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)
+![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)
 
 **Set it up once and forget about it.**<br>
 SteamBot logs into your accounts, idles your games, recovers from network drops and updates itself.<br>
@@ -221,6 +222,12 @@ systemctl list-timers steambot-update     # next automatic update
 | `data/` 🔒 | Saved sessions |
 
 > 🔒 **Private files** contain passwords and tokens. They stay on your Pi and are **never** committed to GitHub (see `.gitignore`).
+
+---
+
+## 📄 License
+
+Released under the [MIT License](LICENSE). Free to use, modify and share.
 
 ---
 
