@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0a1322"/>
+      <stop offset="0.55" stop-color="#13243d"/>
+      <stop offset="1" stop-color="#1b2838"/>
+    </linearGradient>
+    <radialGradient id="glowbg" cx="0.22" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#66c0f4" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#66c0f4" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="pad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7fd3ff"/>
+      <stop offset="1" stop-color="#2a8fe0"/>
+    </linearGradient>
+    <linearGradient id="clock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c6f432"/>
+      <stop offset="1" stop-color="#7fb800"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect width="640" height="360" fill="url(#glowbg)"/>
+
+  <!-- logo (same as the bot avatar), scaled -->
+  <g transform="translate(40,70) scale(0.42)">
+    <circle cx="256" cy="256" r="214" fill="none" stroke="#66c0f4" stroke-opacity="0.25" stroke-width="4"/>
+    <g filter="url(#glow)">
+      <path d="M150 196 C 112 196, 92 228, 88 268 L 80 336 C 76 372, 112 392, 138 366 L 178 326 L 334 326 L 374 366 C 400 392, 436 372, 432 336 L 424 268 C 420 228, 400 196, 362 196 Z" fill="url(#pad)"/>
+    </g>
+    <rect x="140" y="250" width="64" height="20" rx="6" fill="#0d1a2e"/>
+    <rect x="162" y="228" width="20" height="64" rx="6" fill="#0d1a2e"/>
+    <circle cx="330" cy="244" r="12" fill="#0d1a2e"/>
+    <circle cx="360" cy="268" r="12" fill="#0d1a2e"/>
+    <circle cx="300" cy="268" r="12" fill="#0d1a2e"/>
+    <circle cx="330" cy="292" r="12" fill="#0d1a2e"/>
+    <g transform="translate(256,150)">
+      <circle r="62" fill="#0d1a2e"/>
+      <circle r="52" fill="url(#clock)"/>
+      <circle r="40" fill="#0d1a2e"/>
+      <path d="M0 -26 V 0 L 18 12" fill="none" stroke="#c6f432" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <path d="M222 424 L 256 390 L 290 424" fill="none" stroke="#c6f432" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- title -->
+  <text x="268" y="92" font-size="46" font-weight="800" fill="#ffffff">SteamBot</text>
+  <text x="270" y="122" font-size="17" fill="#c7d5e0">24/7 Steam hour booster</text>
+
+  <!-- features -->
+  <g font-size="16" fill="#e4ecf2">
+    <g transform="translate(270,158)">
+      <circle cx="9" cy="-5" r="13" fill="#66c0f4" fill-opacity="0.18"/>
+      <text x="1" y="1" font-size="14">🎮</text>
+      <text x="32" y="0">Idle up to 32 games per account</text>
+    </g>
+    <g transform="translate(270,194)">
+      <circle cx="9" cy="-5" r="13" fill="#66c0f4" fill-opacity="0.18"/>
+      <text x="1" y="1" font-size="14">👥</text>
+      <text x="32" y="0">Multiple accounts at once</text>
+    </g>
+    <g transform="translate(270,230)">
+      <circle cx="9" cy="-5" r="13" fill="#66c0f4" fill-opacity="0.18"/>
+      <text x="1" y="1" font-size="14">🔐</text>
+      <text x="32" y="0">Saved sessions &amp; Steam Guard</text>
+    </g>
+    <g transform="translate(270,266)">
+      <circle cx="9" cy="-5" r="13" fill="#66c0f4" fill-opacity="0.18"/>
+      <text x="1" y="1" font-size="14">⏱️</text>
+      <text x="32" y="0">Track your hours with /hours</text>
+    </g>
+  </g>
+
+  <!-- call to action -->
+  <rect x="270" y="294" width="226" height="38" rx="19" fill="#c6f432"/>
+  <text x="383" y="319" text-anchor="middle" font-size="16" font-weight="700" fill="#0d1a2e">Send /help to start</text>
+</svg>
