@@ -21,14 +21,11 @@ You only open Telegram when you want to check on it.
 
 ## 📸 Preview
 
-<table>
-<tr>
-<td width="45%" align="center">
+<div align="center">
 <img src="docs/telegram.svg" alt="Telegram chat with SteamBot" width="340">
-</td>
-<td width="55%" valign="top">
+</div>
 
-### Everything from your phone
+Everything from your phone:
 
 - 📊 `/status` shows each account, uptime and RAM
 - 🎮 Add or remove games and accounts remotely
@@ -36,58 +33,31 @@ You only open Telegram when you want to check on it.
 - 🔐 Steam Guard codes requested only when needed
 - 🆕 Notifies you when it updates itself
 
-</td>
-</tr>
-</table>
-
 ---
 
 ## ✨ Features
 
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### 🚀 Idling
-- Up to **32 games per account**
-- **Multiple accounts** at the same time
-- Custom *"playing: ..."* title
-- Profile status: online, away, invisible...
+**🚀 Idling**
+- Up to **32 games per account**, on **multiple accounts** at the same time
+- Custom *"playing: ..."* title and profile status (online, away, invisible...)
 - Optional **anti-ban** mode (pauses and game rotation)
 
-</td>
-<td width="50%" valign="top">
-
-### 📱 Telegram control
-- Full control from your phone
-- Add and remove **accounts and games** remotely
-- See **total hours** for every game
+**📱 Telegram control**
+- Add and remove **accounts and games** from your phone
+- See the **total hours** on every game
 - Alerts for errors and Steam Guard requests
 - Only answers **authorized users**
 
-</td>
-</tr>
-<tr>
-<td width="50%" valign="top">
-
-### 🔐 Steam Guard
+**🔐 Steam Guard**
 - **Saved sessions**: restarts never ask for a code
 - **Automatic codes** with a `shared_secret`
-- Codes requested over Telegram when needed
-- Stops after repeated wrong codes (no account lockouts)
+- Stops after repeated wrong codes, so the account never gets locked
 
-</td>
-<td width="50%" valign="top">
-
-### 🛡️ Reliability
+**🛡️ Reliability**
 - **Auto-reconnect** and dead-connection detection
 - **Hardware watchdog** reboots the Pi if it freezes
 - SD-card-safe file writes (no corruption on power loss)
-- **Auto-updates** from GitHub, with rollback on failure
-
-</td>
-</tr>
-</table>
+- **Auto-updates** from GitHub, tested first and rolled back on failure
 
 ---
 
@@ -236,19 +206,22 @@ systemctl list-timers steambot-update     # next automatic update
 
 ## 📁 Project structure
 
-| File | Purpose |
-|---|---|
-| `bot.js` | The bot (Steam + Telegram) |
-| `install.sh` | Raspberry Pi installer |
-| `update.sh` | Update from GitHub, with rollback |
-| `steambot.service` | systemd service (starts with the Pi) |
-| `.github/workflows/ci.yml` | Tests every change before the Pi installs it |
-| `test/commands.test.js` | Tests every Telegram command against a fake Steam and Telegram |
-| `.env` 🔒 | Telegram token and authorized users |
-| `accounts.json` 🔒 | Steam accounts and games |
-| `data/` 🔒 | Saved sessions |
+- `bot.js`: the bot (Steam + Telegram)
+- `install.sh`: installer with setup wizard
+- `update.sh`: updates from GitHub, with rollback
+- `steambot.service`: systemd service, starts the bot with the Pi
+- `test/`: tests for every Telegram command, using a fake Steam and Telegram
+- `.github/workflows/ci.yml`: runs the tests on every change
 
-> 🔒 **Private files** contain passwords and tokens. They stay on your Pi and are **never** committed to GitHub (see `.gitignore`).
+## 🔐 Your data stays on your machine
+
+When you install SteamBot, the setup wizard creates three files **on your own Pi**:
+
+- `.env`: your Telegram bot token
+- `accounts.json`: your Steam accounts and games
+- `data/`: your saved Steam sessions
+
+They are **not part of this repository**. They are listed in `.gitignore`, so they are never uploaded to GitHub, and updates never touch them.
 
 ---
 
