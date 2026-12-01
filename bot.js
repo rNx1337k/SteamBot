@@ -14,14 +14,14 @@ const TOKENS_DIR = path.join(DATA_DIR, 'tokens');
 const MAX_GAMES = 32;
 const ROTATION_INTERVAL = 2 * 60 * 60 * 1000;
 const LOGIN_STAGGER = 15000;
-const PROBE_INTERVAL = 3 * 60 * 1000;     // verificação ativa da ligação
+const PROBE_INTERVAL = 3 * 60 * 1000;     // active connection check
 const PROBE_TIMEOUT = 45 * 1000;
-const PROBE_MAX_FAILS = 2;                // falhas seguidas até recriar a sessão
-const GAMES_REFRESH = 60 * 60 * 1000;     // reenvia os jogos a cada hora
-const NOTIFY_COOLDOWN = 60 * 60 * 1000;   // não repete o mesmo erro no Telegram
-const GUARD_TIMEOUT = 15 * 60 * 1000;     // pedido de código Steam Guard sem resposta expira
-const GUARD_RETRY = 60 * 60 * 1000;       // nova tentativa depois de um pedido de código expirar
-const MAX_WRONG_CODES = 3;                // códigos 2FA automáticos errados seguidos até desistir
+const PROBE_MAX_FAILS = 2;                // failures in a row before recreating the session
+const GAMES_REFRESH = 60 * 60 * 1000;     // resend the games every hour
+const NOTIFY_COOLDOWN = 60 * 60 * 1000;   // don't repeat the same error on Telegram
+const GUARD_TIMEOUT = 15 * 60 * 1000;     // unanswered Steam Guard code request expires
+const GUARD_RETRY = 60 * 60 * 1000;       // retry after a code request expires
+const MAX_WRONG_CODES = 3;                // wrong automatic 2FA codes in a row before giving up
 const E = SteamUser.EResult;
 const PERSONAS = {
     online: SteamUser.EPersonaState.Online,
@@ -40,7 +40,7 @@ function log(msg) {
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-// Garante que o rename fica gravado no cartão SD (no Windows não é suportado, ignora-se)
+// Make sure the rename is persisted on the SD card (not supported on Windows, ignored there)
 function fsyncDir(dir) {
     try {
         const fd = fs.openSync(dir, 'r');
@@ -48,8 +48,8 @@ function fsyncDir(dir) {
     } catch {}
 }
 
-// Escrita atómica (tmp + fsync + rename) para não corromper ficheiros no cartão SD.
-// Permissões 600: o accounts.json tem passwords e não pode ficar legível por outros utilizadores.
+// Atomic write (tmp + fsync + rename) so files never get corrupted on the SD card.
+// Mode 600: accounts.json holds passwords and must not be readable by other users.
 function writeJsonAtomic(file, data) {
     const tmp = file + '.tmp';
     try { fs.unlinkSync(tmp); } catch {}
@@ -73,14 +73,14 @@ function readJson(file, fallback) {
     }
 }
 
-// ---------- Configuração ----------
+// ---------- Configuration ----------
 const TELEGRAM_TOKEN = (process.env.TELEGRAM_TOKEN || '').trim();
 const AUTHORIZED_USERS = (process.env.AUTHORIZED_USERS || '')
     .split(',').map(id => parseInt(id.trim(), 10)).filter(Number.isFinite);
 
 if (!TELEGRAM_TOKEN || !AUTHORIZED_USERS.length) {
     log('❌ TELEGRAM_TOKEN or AUTHORIZED_USERS missing from .env');
-    process.exit(78); // systemd não reinicia com este código (erro de configuração)
+    process.exit(78); // systemd does not restart on this code (configuration error)
 }
 
 let config;
@@ -91,12 +91,12 @@ try {
     log(`❌ Error reading accounts.json: ${err.message}`);
     process.exit(78);
 }
-// Corrige ficheiros que já tenham ficado com permissões abertas por versões anteriores
+// Fix files left with open permissions by older versions
 for (const f of [ACCOUNTS_FILE, path.join(__dirname, '.env')]) {
     try { fs.chmodSync(f, 0o600); } catch {}
 }
 
-// Contas repetidas expulsavam-se uma à outra em ciclo (LogonSessionReplaced)
+// Duplicate accounts kept kicking each other out (LogonSessionReplaced)
 const duplicateAccounts = [];
 {
     const seen = new Set();
@@ -110,7 +110,7 @@ const duplicateAccounts = [];
 
 const saved = readJson(BOOSTING_FILE, {});
 const state = {
-    // anti-ban desligado por defeito: o Steam não bane por farmar horas, a rotação só fazia perder minutos
+    // anti-ban off by default: Steam doesn't ban for idling, the rotation only wasted minutes
     antiBanMode: saved.antiBanMode === true,
     accounts: {}
 };
@@ -142,10 +142,10 @@ function saveConfig() {
     }
 }
 
-// ---------- Refresh tokens (evita logins com password a cada reinício) ----------
+// ---------- Refresh tokens (avoid password logins on every restart) ----------
 const tokenFile = username => path.join(TOKENS_DIR, username.replace(/[^a-zA-Z0-9._-]/g, '_') + '.token');
 
-// Um refresh token é um JWT (xxx.yyy.zzz); serve para detetar ficheiros vazios/corrompidos
+// A refresh token is a JWT (xxx.yyy.zzz); used to detect empty/corrupted files
 const isValidToken = t => typeof t === 'string' && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(t);
 
 function readTokenFile(file) {
@@ -155,13 +155,13 @@ function readTokenFile(file) {
     } catch { return null; }
 }
 
-// Se o ficheiro principal ficar corrompido (ex.: falta de luz a meio da escrita), usa a cópia
+// If the main file gets corrupted (e.g. power loss mid-write), use the backup
 function readToken(username) {
     const file = tokenFile(username);
     return readTokenFile(file) || readTokenFile(file + '.bak');
 }
 
-// Escrita atómica + cópia de segurança: um reinício nunca deve obrigar a novo Steam Guard
+// Atomic write + backup: a restart should never require a new Steam Guard code
 function saveToken(username, token) {
     if (!isValidToken(token)) return;
     const file = tokenFile(username);
@@ -201,7 +201,7 @@ bot.on('polling_error', err => {
 });
 bot.on('error', err => log(`⚠️ Telegram: ${err.message}`));
 
-// O Telegram aceita no máximo 4096 caracteres por mensagem: divide pelas linhas
+// Telegram allows at most 4096 characters per message: split by lines
 function splitMessage(text, max = 4000) {
     const parts = [];
     let cur = '';
@@ -244,7 +244,7 @@ function sanitizeGames(games) {
     return [...new Set((games || []).map(Number).filter(id => Number.isInteger(id) && id > 0))].slice(0, MAX_GAMES);
 }
 
-// Nomes dos jogos (preenchido com os dados da biblioteca de cada conta)
+// Game names (filled in from each account's library)
 const gameNames = new Map();
 
 function gameLabel(id) {
@@ -256,7 +256,7 @@ function fmtGames(ids) {
     return ids.map(id => (typeof id === 'number' ? gameLabel(id) : `"${id}"`)).join(', ');
 }
 
-// Pede ao Steam os jogos da conta: devolve nome e minutos jogados de cada um
+// Ask Steam for the account's games: returns the name and minutes played of each
 async function fetchOwned(entry) {
     const games = sanitizeGames(entry.account.games);
     if (!entry.connected || !entry.client.steamID || !games.length) return null;
@@ -274,7 +274,7 @@ async function fetchOwned(entry) {
     return { games, owned };
 }
 
-// Título personalizado (jogo "não-Steam") + jogos, máximo 32 no total
+// Custom title ("non-Steam" game) + games, 32 at most in total
 function gamesList(account) {
     const games = sanitizeGames(account.games);
     const title = typeof account.customTitle === 'string' ? account.customTitle.trim() : '';
@@ -317,7 +317,7 @@ function applyGames(entry, announce = false) {
     if (state.antiBanMode) scheduleRotation(entry);
 }
 
-// Anti-ban: a cada ~2h pára 1-3 min e retoma com os jogos numa ordem diferente
+// Anti-ban: every ~2h pause for 1-3 min and resume with the games in a different order
 function scheduleRotation(entry) {
     const jitter = Math.floor(Math.random() * 20 * 60 * 1000);
     entry.rotationTimer = setTimeout(() => {
@@ -345,7 +345,7 @@ function setPersona(entry) {
     }
 }
 
-// Avisa no Telegram, mas não repete o mesmo erro da mesma conta durante 1h
+// Notify on Telegram, but don't repeat the same error for the same account within 1h
 function notifyError(entry, text) {
     const now = Date.now();
     if (entry.lastNotifyText === text && now - entry.lastNotifyAt < NOTIFY_COOLDOWN) return;
@@ -405,7 +405,7 @@ function createClient(entry) {
             if (entry.usingToken) log(`⚠️ ${username}: Steam asked for a code even with a saved session.`);
             if (!domain && account.sharedSecret) {
                 if (lastCodeWrong) {
-                    // shared secret errado gerava um código novo a cada 30s, sem fim, até o Steam bloquear a conta
+                    // a wrong shared secret generated a new code every 30s, forever, until Steam locked the account
                     if (++entry.wrongCodes >= MAX_WRONG_CODES) {
                         log(`🩺 ${username}: ${entry.wrongCodes} wrong 2FA codes in a row, stopping.`);
                         notify(`❌ ${username}: Steam rejected ${entry.wrongCodes} automatic codes in a row. ` +
@@ -444,7 +444,7 @@ function createClient(entry) {
         entry.blocked = false;
         log(`✅ Logged in: ${username}`);
         setPersona(entry);
-        // vai buscar os nomes dos jogos antes de anunciar (máx. 20s; se falhar, mostra só os IDs)
+        // fetch the game names before announcing (max. 20s; on failure, show only the IDs)
         fetchOwned(entry)
             .catch(err => log(`⚠️ Game names (${username}): ${err.message}`))
             .finally(() => { if (entry.client === client) applyGames(entry); });
@@ -454,7 +454,7 @@ function createClient(entry) {
         entry.connected = false;
         stopRotation(entry);
         if (shuttingDown) return;
-        // autoRelogin do steam-user trata da reconexão; o watchdog cobre o caso de ficar preso
+        // steam-user's autoRelogin handles reconnecting; the watchdog covers getting stuck
         entry.loggingIn = true;
         entry.loginStartedAt = Date.now();
         log(`🔌 ${username} disconnected (${msg || eresult}). Reconnecting automatically...`);
@@ -474,17 +474,17 @@ function createClient(entry) {
         } else if (r === E.InvalidPassword) {
             delay = 6 * 60 * 60 * 1000;
         } else if (r === E.LoggedInElsewhere) {
-            // o dono está a jogar noutro PC; volta assim que ele sair
+            // the owner is playing on another PC; resume as soon as they stop
             delay = account.kickOtherSessions ? 60 * 1000 : 5 * 60 * 1000;
         } else if (r === E.LogonSessionReplaced) {
-            // alguém (ou outra instância deste bot) fez login com a mesma conta
+            // someone (or another instance of this bot) logged in with the same account
             delay = 2 * 60 * 1000;
         } else if (r === E.RateLimitExceeded || r === E.AccountLoginDeniedThrottle) {
             delay = 45 * 60 * 1000;
         } else if (r === E.AccountDisabled || r === E.AccountLockedDown) {
             delay = 12 * 60 * 60 * 1000;
         } else {
-            // erros de rede / manutenção do Steam: 30s, 1m, 2m, 4m, 8m, máx. 10m
+            // network errors / Steam maintenance: 30s, 1m, 2m, 4m, 8m, max. 10m
             delay = Math.min(30000 * 2 ** entry.attempts, 10 * 60 * 1000);
             entry.attempts++;
         }
@@ -508,13 +508,13 @@ function createClient(entry) {
     return client;
 }
 
-// Desliga o cliente atual de vez (usado ao recriar o cliente ou ao remover a conta)
+// Shut down the current client for good (used when recreating the client or removing the account)
 function disposeClient(entry) {
     const old = entry.client;
     old.removeAllListeners();
     old.on('error', () => {});
-    // Garante que o cliente antigo nunca volta a ligar sozinho (senão as duas sessões
-    // expulsam-se uma à outra com LogonSessionReplaced)
+    // Make sure the old client never reconnects on its own (otherwise both sessions
+    // kick each other out with LogonSessionReplaced)
     old.options.autoRelogin = false;
     old.logOn = () => {};
     old.on('loggedOn', () => { try { old.logOff(); } catch {} });
@@ -529,7 +529,7 @@ function disposeClient(entry) {
     entry.pendingGuard = null;
 }
 
-// Descarta o cliente atual e cria um novo (recuperação de estados presos)
+// Drop the current client and create a new one (recovery from stuck states)
 function resetClient(entry, delay = 5000) {
     disposeClient(entry);
     createClient(entry);
@@ -551,12 +551,12 @@ function addEntry(account, loginDelay) {
     return entry;
 }
 
-// ---------- Atualizações (git) ----------
+// ---------- Updates (git) ----------
 const VERSION_FILE = path.join(DATA_DIR, 'version');
 
 function gitVersion() {
     try {
-        return execFileSync('git', ['log', '-1', '--format=%h %s'], { cwd: __dirname, timeout: 10000 }).toString().trim();
+        return execFileSync('git', ['log', '-1', '--format=%h %s'], { cwd: __dirname, timeout: 10000, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
     } catch { return null; }
 }
 
@@ -569,7 +569,7 @@ function runUpdate(chatId) {
         updating = false;
         const out = `${stdout}${stderr}`.trim().split('\n').slice(-8).join('\n');
         const code = err ? err.code : 0;
-        if (code === 10) { send(chatId, `✅ ${out}`); return; }
+        if (code === 10) { send(chatId, out); return; }
         if (code !== 0) { send(chatId, `❌ Update failed (the bot stays on the current version):\n${out}`); return; }
         log(`🆕 ${out}`);
         send(chatId, `🆕 ${out}\n♻️ Restarting the bot (back in ~30 s)...`)
@@ -579,7 +579,7 @@ function runUpdate(chatId) {
 
 const isValidSecret = s =>typeof s === 'string' && Buffer.from(s, 'base64').length === 20;
 
-// ---------- Comandos Telegram ----------
+// ---------- Telegram commands ----------
 function findEntry(username) {
     if (!username) return null;
     const u = username.toLowerCase();
@@ -614,7 +614,7 @@ const HELP = `💡 Available commands:
 /update - Update the bot from GitHub.
 /help - Show this list.`;
 
-// Menu que o Telegram mostra ao escrever "/"
+// Menu Telegram shows when typing "/"
 const BOT_COMMANDS = [
     ['status', 'Bot and account status'],
     ['hours', 'Total hours on each game'],
@@ -704,7 +704,7 @@ function handleMessage(msg) {
         case '/restart': {
             const list = targets(args[0]);
             if (!list) { send(chatId, '❌ Use: /restart <username|all>'); return; }
-            // só reinicia se a conta ainda existir (pode ter sido removida durante o intervalo)
+            // only restart if the account still exists (it may have been removed in the meantime)
             list.forEach((e, i) => setTimeout(() => {
                 if (entries.get(e.account.username) === e) resetClient(e);
             }, i * LOGIN_STAGGER));
@@ -712,7 +712,7 @@ function handleMessage(msg) {
             break;
         }
         case '/addaccount': {
-            // Apaga logo a mensagem para a password não ficar no histórico do chat
+            // Delete the message right away so the password doesn't stay in the chat history
             bot.deleteMessage(chatId, msg.message_id).catch(() => {});
             const [username, password, secret] = args;
             if (!username || !password) {
@@ -766,7 +766,7 @@ function handleMessage(msg) {
         case '/addgame':
         case '/removegame': {
             const [username, ...rawIds] = args;
-            // aceita "730 440" e também "730,440"
+            // accepts "730 440" and also "730,440"
             const ids = rawIds.join(',').split(',').filter(Boolean).map(Number);
             if (!username || !ids.length || ids.some(id => !Number.isInteger(id) || id <= 0)) {
                 send(chatId, `❌ Invalid command. Use: ${cmd} <username> <game_id> [game_id...]`);
@@ -776,7 +776,7 @@ function handleMessage(msg) {
             if (!entry) { send(chatId, '❌ Account not found.'); return; }
             const acc = entry.account;
             acc.games = sanitizeGames(acc.games);
-            // o título personalizado ocupa um dos 32 lugares; sem isto o último jogo era ignorado em silêncio
+            // the custom title takes one of the 32 slots; without this the last game was silently dropped
             const hasTitle = typeof acc.customTitle === 'string' && acc.customTitle.trim() !== '';
             const maxGames = MAX_GAMES - (hasTitle ? 1 : 0);
             const done = [], skipped = [];
@@ -795,7 +795,7 @@ function handleMessage(msg) {
             if (done.length) {
                 saveConfig();
                 applyGames(entry);
-                // atualiza os nomes em segundo plano
+                // refresh the names in the background
                 if (cmd === '/addgame') fetchOwned(entry).catch(() => {});
             }
             const verb = cmd === '/addgame' ? 'added to' : 'removed from';
@@ -847,7 +847,7 @@ function handleMessage(msg) {
             break;
         }
         case '/secret': {
-            // Apaga logo a mensagem para o segredo não ficar no histórico do chat
+            // Delete the message right away so the secret doesn't stay in the chat history
             bot.deleteMessage(chatId, msg.message_id).catch(() => {});
             const [username, secret] = args;
             const entry = findEntry(username);
@@ -927,9 +927,9 @@ bot.on('message', msg => {
     }
 });
 
-// ---------- Verificação ativa da sessão ----------
-// O steam-user não deteta uma ligação TCP "meio morta" (ex.: Wi-Fi do Pi cai em silêncio).
-// Fazemos um pedido leve ao Steam; qualquer resposta (mesmo erro) prova que a sessão está viva.
+// ---------- Active session check ----------
+// steam-user doesn't detect a "half-dead" TCP connection (e.g. the Pi's Wi-Fi silently drops).
+// We make a light request to Steam; any answer (even an error) proves the session is alive.
 async function probe(entry) {
     if (!entry.connected || entry.probing || shuttingDown) return;
     entry.probing = true;
@@ -944,7 +944,7 @@ async function probe(entry) {
         if (alive) {
             entry.probeFails = 0;
             entry.lastAlive = Date.now();
-            // reenvia os jogos periodicamente para o Steam não "esquecer" o estado
+            // resend the games periodically so Steam doesn't "forget" the state
             if (!entry.paused && !entry.blocked && Date.now() - entry.lastGamesSent > GAMES_REFRESH) {
                 const games = state.accounts[entry.account.username] ? gamesList(entry.account) : [];
                 if (games.length) safeGamesPlayed(entry, games);
@@ -962,7 +962,7 @@ async function probe(entry) {
 
 setInterval(() => {
     [...entries.values()].forEach((entry, i) => {
-        // espalha as verificações para não sobrecarregar o Pi
+        // spread the checks out so the Pi isn't overloaded
         setTimeout(() => probe(entry).catch(err => log(`⚠️ probe: ${err.message}`)), i * 5000);
     });
 }, PROBE_INTERVAL);
@@ -971,7 +971,7 @@ setInterval(() => {
 setInterval(() => {
     if (shuttingDown) return;
     for (const entry of entries.values()) {
-        // pedido de código sem resposta: sem isto a conta ficava presa para sempre
+        // unanswered code request: without this the account would be stuck forever
         if (entry.pendingGuard && Date.now() - entry.pendingGuardAt > GUARD_TIMEOUT) {
             log(`🩺 ${entry.account.username}: Steam Guard code not received, will retry later.`);
             notify(`⌛ The Steam Guard code request for ${entry.account.username} expired. ` +
@@ -997,11 +997,11 @@ setInterval(() => {
     log(`📊 RAM ${Math.round(process.memoryUsage().rss / 1048576)} MB, uptime ${Math.round(process.uptime() / 60)} min`);
 }, 60 * 60 * 1000);
 
-// ---------- Processo ----------
+// ---------- Process ----------
 process.on('unhandledRejection', reason => log(`⚠️ unhandledRejection: ${(reason && reason.stack) || reason}`));
 process.on('uncaughtException', err => {
     log(`💥 uncaughtException: ${err.stack || err.message}`);
-    // estado pode estar inconsistente: sai e deixa o systemd reiniciar
+    // state may be inconsistent: exit and let systemd restart us
     setTimeout(() => process.exit(1), 1000);
 });
 
@@ -1020,7 +1020,7 @@ function shutdown(signal) {
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 process.on('SIGINT', () => shutdown('SIGINT'));
 
-// ---------- Arranque ----------
+// ---------- Startup ----------
 for (const account of config.accounts) {
     if (!account || !account.username || findEntry(account.username)) continue;
     addEntry(account, entries.size * LOGIN_STAGGER);
@@ -1031,7 +1031,7 @@ if (duplicateAccounts.length) {
     log(`⚠️ Duplicate accounts in accounts.json (ignored): ${duplicateAccounts.join(', ')}`);
     notify(`⚠️ Duplicate accounts in accounts.json were ignored: ${duplicateAccounts.join(', ')}`);
 }
-// Avisa quando arrancou numa versão nova (via /update ou atualização automática)
+// Announce when starting on a new version (via /update or an automatic update)
 {
     const version = gitVersion();
     if (version) {

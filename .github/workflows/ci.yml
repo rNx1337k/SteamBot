@@ -1,0 +1,44 @@
+name: CI
+
+# Every push is tested here before the Raspberry Pi installs it:
+# update.sh only installs versions whose checks passed.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --omit=dev --no-audit --no-fund
+
+      - name: Syntax check
+        run: |
+          node --check bot.js
+          bash -n install.sh
+          bash -n update.sh
+
+      - name: ShellCheck
+        run: shellcheck -S error install.sh update.sh
+
+      - name: Startup test (the bot must start and keep running)
+        run: |
+          printf 'TELEGRAM_TOKEN=123456:TEST\nAUTHORIZED_USERS=1\n' > .env
+          echo '{"accounts":[]}' > accounts.json
+          set +e
+          timeout 20 node bot.js > bot.log 2>&1
+          code=$?
+          set -e
+          cat bot.log
+          # 124 = still running when the timeout stopped it, i.e. it did not crash
+          [ "$code" -eq 124 ] || { echo "::error::bot.js exited with code $code"; exit 1; }
+          grep -q "Bot started" bot.log
+          ! grep -qE "uncaughtException|unhandledRejection" bot.log

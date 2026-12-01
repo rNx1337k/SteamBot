@@ -1,2 +1,2 @@
-# O Pi precisa de finais de linha Unix (LF); evita o erro "\r: command not found"
+# The Pi needs Unix line endings (LF); avoids the "\r: command not found" error
 * text=auto eol=lf

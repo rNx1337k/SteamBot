@@ -9,6 +9,7 @@
 ![Steam](https://img.shields.io/badge/Steam-Hour%20Booster-000000?style=for-the-badge&logo=steam&logoColor=white)
 ![Telegram](https://img.shields.io/badge/Telegram-Bot-26A5E4?style=for-the-badge&logo=telegram&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow?style=for-the-badge)
+![CI](https://img.shields.io/github/actions/workflow/status/rNx1337k/SteamBot/ci.yml?branch=main&style=for-the-badge&label=CI)
 
 **Set it up once and forget about it.**<br>
 SteamBot logs into your accounts, idles your games, recovers from network drops and updates itself.<br>
@@ -107,13 +108,42 @@ You only open Telegram when you want to check on it.
 git clone https://github.com/rNx1337k/SteamBot.git && cd SteamBot
 ```
 
-**2. Create `.env`**
+**2. Run the installer**
+```bash
+sudo bash install.sh
+```
+
+The setup wizard asks for everything it needs:
+
+```
+==> Setup
+   Telegram bot token: open @BotFather on Telegram → /newbot (or /mybots → API Token).
+   Bot token: ••••••••
+   Your Telegram user ID: send any message to @userinfobot and copy the Id number.
+   Telegram ID(s): 123456789
+   ✅ .env created
+   Steam accounts: you can add them now, or later from Telegram with /addaccount.
+   Add a Steam account now? [y/N] y
+     Steam username: account1
+     Steam password: ••••••••
+     Game IDs to idle, separated by spaces [730]: 730 440
+     ✅ account1 added
+   Add a Steam account now? [y/N] n
+   ✅ accounts.json created
+```
+
+**3. Done!** Open your bot on Telegram, press **Start** and send `/status`. 🎉
+
+<details>
+<summary>Prefer to write the config files by hand?</summary>
+
+`.env`
 ```env
 TELEGRAM_TOKEN=token_from_@BotFather
 AUTHORIZED_USERS=your_id_from_@userinfobot
 ```
 
-**3. Create `accounts.json`**
+`accounts.json`
 ```json
 {
   "accounts": [
@@ -121,14 +151,9 @@ AUTHORIZED_USERS=your_id_from_@userinfobot
   ]
 }
 ```
-> 💡 You can also start with `"accounts": []` and add accounts later from Telegram with `/addaccount`.
+If both files exist, the installer skips the wizard.
 
-**4. Install**
-```bash
-sudo bash install.sh
-```
-
-**5. Done!** Open your bot on Telegram, press **Start** and send `/status`. 🎉
+</details>
 
 ---
 
@@ -190,8 +215,10 @@ sudo bash install.sh
 
 ## 🔄 Auto-updates
 
-Every 6 hours (or when you send `/update`) the Pi checks GitHub for a new version, tests it and restarts the bot.
-**If the new code has errors, it rolls back to the previous version automatically.**
+Every 6 hours (or when you send `/update`) the Pi checks GitHub for a new version and restarts the bot with it.
+
+- 🧪 **Tested first:** every change runs through [CI](../../actions) (syntax, ShellCheck and a startup test). The Pi only installs versions that passed.
+- ↩️ **Rollback:** if the new code still fails on the Pi, it goes back to the previous version automatically.
 You get a Telegram message: **🆕 Bot updated to: ...**
 
 ---
@@ -215,6 +242,7 @@ systemctl list-timers steambot-update     # next automatic update
 | `install.sh` | Raspberry Pi installer |
 | `update.sh` | Update from GitHub, with rollback |
 | `steambot.service` | systemd service (starts with the Pi) |
+| `.github/workflows/ci.yml` | Tests every change before the Pi installs it |
 | `.env` 🔒 | Telegram token and authorized users |
 | `accounts.json` 🔒 | Steam accounts and games |
 | `data/` 🔒 | Saved sessions |

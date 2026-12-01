@@ -1,12 +1,12 @@
-# Passwords, tokens e estado local: nunca enviar para o GitHub
+# Passwords, tokens and local state: never commit these
 .env
 accounts.json
 boosting.json
 data/
 *.tmp
 
-# Dependências (o install.sh volta a instalar)
+# Dependencies (install.sh installs them)
 node_modules/
 
-# Registo do install.sh
+# install.sh log
 install.log

@@ -1,57 +1,121 @@
 #!/bin/bash
-# Instalação do SteamBot num Raspberry Pi Zero W (Raspberry Pi OS Lite 32-bit)
-# Todos os start/restart usam --no-block: o systemd trata deles em segundo plano e a instalação nunca fica pendurada
-# Uso:  cd ~/SteamBot && sudo bash install.sh
+# SteamBot installer for Raspberry Pi (tested on a Pi Zero W with Raspberry Pi OS Lite 32-bit).
+# Usage:  cd ~/SteamBot && sudo bash install.sh
+# Safe to run again at any time: it only changes what is needed.
+# Every start/restart uses --no-block: systemd handles them in the background, so the install never hangs.
 set -e
 
 if [ "$EUID" -ne 0 ]; then
-    echo "Corre com sudo: sudo bash install.sh"
+    echo "Run it with sudo: sudo bash install.sh"
     exit 1
 fi
 
 BOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BOT_USER="${SUDO_USER:-pi}"
 
-# Se a ligação SSH cair a meio (ex.: o Wi-Fi religa), a instalação continua até ao fim.
-# Tudo fica registado em install.log para ver depois: tail install.log
+# If the SSH connection drops halfway (e.g. Wi-Fi reconnects), the install keeps going until the end.
+# Everything is logged to install.log so you can check it later: tail install.log
 trap '' HUP
 exec > >(tee --output-error=warn -a "$BOT_DIR/install.log") 2>&1
-echo "==> $(date '+%F %T') Pasta: $BOT_DIR | Utilizador: $BOT_USER"
+echo "==> $(date '+%F %T') Folder: $BOT_DIR | User: $BOT_USER"
 
-echo "==> Node.js (o do repositório Raspberry Pi OS funciona em ARMv6)"
+echo "==> Node.js (the Raspberry Pi OS package works on ARMv6)"
 apt-get update
-apt-get install -y nodejs npm git
+apt-get install -y nodejs npm git curl
 node -v
-# As dependências (tough-cookie do bot do Telegram) exigem Node 16+.
-# A imagem "Legacy" (Bullseye) traz Node 12: o bot instalava mas falhava ao arrancar.
+# The dependencies need Node 16+. The "Legacy" image (Bullseye) ships Node 12:
+# the bot would install but fail to start.
 NODE_MAJOR=$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)
 if [ "$NODE_MAJOR" -lt 16 ]; then
-    echo "❌ Node.js $(node -v 2>/dev/null) é demasiado antigo (é preciso 16 ou mais recente)."
-    echo "   Grava no cartão o Raspberry Pi OS Lite 32-bit atual (não a versão Legacy) e corre de novo."
+    echo "❌ Node.js $(node -v 2>/dev/null) is too old (16 or newer is required)."
+    echo "   Flash the current Raspberry Pi OS Lite 32-bit (not the Legacy one) and run this again."
     exit 1
 fi
 
-echo "==> Swap de 512 MB (o npm install precisa de memória no Zero W)"
+# ---------- Setup wizard (only asks for what is missing) ----------
+ask() { # ask <prompt> <var> [silent]
+    local reply
+    if [ "${3:-}" = silent ]; then read -r -s -p "$1" reply </dev/tty; echo >/dev/tty
+    else read -r -p "$1" reply </dev/tty; fi
+    printf -v "$2" '%s' "$reply"
+}
+
+if [ ! -f "$BOT_DIR/.env" ] || [ ! -f "$BOT_DIR/accounts.json" ]; then
+    if [ ! -r /dev/tty ]; then
+        echo "❌ .env or accounts.json is missing. Run the installer from a terminal so it can ask for them."
+        exit 1
+    fi
+    echo
+    echo "==> Setup"
+fi
+
+if [ ! -f "$BOT_DIR/.env" ]; then
+    echo "   Telegram bot token: open @BotFather on Telegram → /newbot (or /mybots → API Token)."
+    while :; do
+        ask "   Bot token: " TG_TOKEN silent
+        [[ "$TG_TOKEN" =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]] && break
+        echo "   That doesn't look like a bot token (it looks like 123456789:AAH...). Try again."
+    done
+    echo "   Your Telegram user ID: send any message to @userinfobot and copy the Id number."
+    echo "   (Several people? Separate the IDs with commas.)"
+    while :; do
+        ask "   Telegram ID(s): " TG_USERS
+        TG_USERS="${TG_USERS// /}"
+        [[ "$TG_USERS" =~ ^-?[0-9]+(,-?[0-9]+)*$ ]] && break
+        echo "   Only numbers, separated by commas. Try again."
+    done
+    umask 077
+    printf 'TELEGRAM_TOKEN=%s\nAUTHORIZED_USERS=%s\n' "$TG_TOKEN" "$TG_USERS" > "$BOT_DIR/.env"
+    umask 022
+    unset TG_TOKEN
+    echo "   ✅ .env created"
+fi
+
+if [ ! -f "$BOT_DIR/accounts.json" ]; then
+    ACCOUNTS_JSON='{"accounts":[]}'
+    echo "   Steam accounts: you can add them now, or later from Telegram with /addaccount."
+    while :; do
+        ask "   Add a Steam account now? [y/N] " ADD
+        [[ "$ADD" =~ ^[yYsS] ]] || break
+        ask "     Steam username: " ST_USER
+        ask "     Steam password: " ST_PASS silent
+        ask "     Game IDs to idle, separated by spaces [730]: " ST_GAMES
+        ACCOUNTS_JSON=$(ACC="$ACCOUNTS_JSON" U="$ST_USER" P="$ST_PASS" G="${ST_GAMES:-730}" node -e '
+            const c = JSON.parse(process.env.ACC);
+            const games = [...new Set(process.env.G.split(/[\s,]+/).map(Number).filter(n => Number.isInteger(n) && n > 0))].slice(0, 32);
+            c.accounts.push({ username: process.env.U.trim(), password: process.env.P, games });
+            console.log(JSON.stringify(c, null, 2));')
+        unset ST_PASS
+        echo "     ✅ $ST_USER added"
+    done
+    umask 077
+    printf '%s\n' "$ACCOUNTS_JSON" > "$BOT_DIR/accounts.json"
+    umask 022
+    unset ACCOUNTS_JSON
+    echo "   ✅ accounts.json created"
+fi
+
+echo "==> 512 MB swap (npm install needs the memory on a Zero W)"
 if [ -f /etc/dphys-swapfile ]; then
     sed -i 's/^CONF_SWAPSIZE=.*/CONF_SWAPSIZE=512/' /etc/dphys-swapfile
     systemctl --no-block restart dphys-swapfile || true
 fi
 
-echo "==> Dependências"
+echo "==> Dependencies"
 sudo -u "$BOT_USER" bash -c "cd '$BOT_DIR' && npm install --omit=dev --no-audit --no-fund"
-# O npm por vezes reescreve o package-lock.json; repõe-o para não bloquear o git pull
+# npm sometimes rewrites package-lock.json; restore it so it never blocks an update
 [ -d "$BOT_DIR/.git" ] && sudo -u "$BOT_USER" git -C "$BOT_DIR" checkout -- package-lock.json 2>/dev/null || true
 sudo -u "$BOT_USER" node --check "$BOT_DIR/bot.js"
 
-echo "==> Permissões dos ficheiros com passwords"
+echo "==> Permissions of the files with passwords"
 chmod 600 "$BOT_DIR/accounts.json" "$BOT_DIR/.env"
 mkdir -p "$BOT_DIR/data"
 chown -R "$BOT_USER":"$BOT_USER" "$BOT_DIR"
 
-echo "==> Desativar poupança de energia do Wi-Fi (causa principal de quedas no Zero W)"
+echo "==> Turning off Wi-Fi power saving (main cause of dropouts on a Zero W)"
 cat > /etc/systemd/system/wifi-powersave-off.service <<EOF
 [Unit]
-Description=Desativa power save do Wi-Fi
+Description=Turn off Wi-Fi power saving
 After=sys-subsystem-net-devices-wlan0.device
 Wants=sys-subsystem-net-devices-wlan0.device
 
@@ -66,17 +130,17 @@ EOF
 apt-get install -y iw
 systemctl enable wifi-powersave-off.service || true
 systemctl --no-block start wifi-powersave-off.service || true
-# No Bookworm o NetworkManager volta a ligar a poupança de energia quando o Wi-Fi religa
+# On Bookworm and later, NetworkManager turns power saving back on when Wi-Fi reconnects
 if [ -d /etc/NetworkManager/conf.d ]; then
     NM_CONF=/etc/NetworkManager/conf.d/wifi-powersave-off.conf
-    # Só recarrega se mudou: o reload pode cortar o Wi-Fi (e a sessão SSH) por uns segundos
+    # Only reload when it changed: a reload can drop Wi-Fi (and the SSH session) for a few seconds
     if ! grep -qs 'wifi.powersave = 2' "$NM_CONF"; then
         printf '[connection]\nwifi.powersave = 2\n' > "$NM_CONF"
         systemctl --no-block reload NetworkManager || true
     fi
 fi
 
-echo "==> Watchdog de hardware (reinicia o Pi se o sistema bloquear)"
+echo "==> Hardware watchdog (reboots the Pi if the system freezes)"
 CONFIG_TXT=/boot/firmware/config.txt
 [ -f "$CONFIG_TXT" ] || CONFIG_TXT=/boot/config.txt
 grep -q '^dtparam=watchdog=on' "$CONFIG_TXT" || echo 'dtparam=watchdog=on' >> "$CONFIG_TXT"
@@ -87,7 +151,7 @@ RuntimeWatchdogSec=15
 RebootWatchdogSec=2min
 EOF
 
-echo "==> Limitar logs (poupa o cartão SD)"
+echo "==> Limiting logs (saves the SD card)"
 mkdir -p /etc/systemd/journald.conf.d
 cat > /etc/systemd/journald.conf.d/steambot.conf <<EOF
 [Journal]
@@ -95,21 +159,21 @@ SystemMaxUse=50M
 EOF
 systemctl --no-block restart systemd-journald
 
-echo "==> Serviço do bot"
+echo "==> Bot service"
 sed -e "s#/home/pi/SteamBot#$BOT_DIR#g" -e "s#^User=.*#User=$BOT_USER#" \
     "$BOT_DIR/steambot.service" > /etc/systemd/system/steambot.service
 systemctl daemon-reload
 systemctl enable systemd-time-wait-sync.service || true
 systemctl enable steambot.service
-# --no-block: não fica à espera do relógio (time-sync), que podia bloquear a instalação
+# --no-block: don't wait for the clock to sync (time-sync), which could hang the install
 systemctl --no-block restart steambot.service
 
-echo "==> Atualizações automáticas a partir do GitHub (de 6 em 6 horas)"
+echo "==> Automatic updates from GitHub (every 6 hours)"
 chmod +x "$BOT_DIR/update.sh"
 if [ -d "$BOT_DIR/.git" ]; then
     cat > /etc/systemd/system/steambot-update.service <<EOF
 [Unit]
-Description=Atualiza o SteamBot a partir do GitHub
+Description=Update SteamBot from GitHub
 Wants=network-online.target
 After=network-online.target
 
@@ -119,7 +183,7 @@ ExecStart=/bin/bash -c 'runuser -u $BOT_USER -- "$BOT_DIR/update.sh"; rc=\$\$?; 
 EOF
     cat > /etc/systemd/system/steambot-update.timer <<EOF
 [Unit]
-Description=Procura atualizações do SteamBot de 6 em 6 horas
+Description=Check for SteamBot updates every 6 hours
 
 [Timer]
 OnBootSec=20min
@@ -133,9 +197,10 @@ EOF
     systemctl enable steambot-update.timer
     systemctl --no-block start steambot-update.timer
 else
-    echo "   (pasta sem git: atualizações automáticas desligadas)"
+    echo "   (not a git folder: automatic updates are off)"
 fi
 
 echo
-echo "✅ Instalado. Logs: journalctl -u steambot -f"
-echo "   (reinicia o Pi uma vez para ativar o watchdog de hardware: sudo reboot)"
+echo "✅ Installed. Logs: journalctl -u steambot -f"
+echo "   Open your bot on Telegram, press Start and send /status."
+echo "   (Reboot the Pi once to turn on the hardware watchdog: sudo reboot)"

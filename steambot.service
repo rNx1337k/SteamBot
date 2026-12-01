@@ -13,7 +13,7 @@ RestartSec=30
 RestartPreventExitStatus=78
 StartLimitIntervalSec=0
 Environment=NODE_ENV=production
-# Proteções: o bot não ganha privilégios nem pode alterar ficheiros do sistema
+# Hardening: the bot gains no privileges and cannot modify system files
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=full
