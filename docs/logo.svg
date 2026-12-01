@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="0.5" cy="0.38" r="0.75">
+      <stop offset="0" stop-color="#1e3a5f"/>
+      <stop offset="0.6" stop-color="#11213a"/>
+      <stop offset="1" stop-color="#0a1322"/>
+    </radialGradient>
+    <linearGradient id="pad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7fd3ff"/>
+      <stop offset="1" stop-color="#2a8fe0"/>
+    </linearGradient>
+    <linearGradient id="clock" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c6f432"/>
+      <stop offset="1" stop-color="#7fb800"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <!-- background (Telegram crops avatars to a circle, so everything important stays in the middle) -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="214" fill="none" stroke="#66c0f4" stroke-opacity="0.18" stroke-width="3"/>
+  <circle cx="256" cy="256" r="190" fill="none" stroke="#66c0f4" stroke-opacity="0.08" stroke-width="2" stroke-dasharray="4 10"/>
+
+  <!-- controller -->
+  <g filter="url(#glow)">
+    <path d="M150 196
+             C 112 196, 92 228, 88 268
+             L 80 336
+             C 76 372, 112 392, 138 366
+             L 178 326
+             L 334 326
+             L 374 366
+             C 400 392, 436 372, 432 336
+             L 424 268
+             C 420 228, 400 196, 362 196 Z" fill="url(#pad)"/>
+  </g>
+  <!-- d-pad -->
+  <rect x="140" y="250" width="64" height="20" rx="6" fill="#0d1a2e"/>
+  <rect x="162" y="228" width="20" height="64" rx="6" fill="#0d1a2e"/>
+  <!-- buttons -->
+  <circle cx="330" cy="244" r="12" fill="#0d1a2e"/>
+  <circle cx="360" cy="268" r="12" fill="#0d1a2e"/>
+  <circle cx="300" cy="268" r="12" fill="#0d1a2e"/>
+  <circle cx="330" cy="292" r="12" fill="#0d1a2e"/>
+
+  <!-- clock badge: "hours going up" -->
+  <g transform="translate(256,150)">
+    <circle r="62" fill="#0d1a2e"/>
+    <circle r="52" fill="url(#clock)"/>
+    <circle r="40" fill="#0d1a2e"/>
+    <path d="M0 -26 V 0 L 18 12" fill="none" stroke="#c6f432" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- up arrow -->
+  <g transform="translate(256,410)">
+    <path d="M-34 14 L 0 -20 L 34 14" fill="none" stroke="#c6f432" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
