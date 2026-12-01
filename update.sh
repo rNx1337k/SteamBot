@@ -8,7 +8,9 @@ BRANCH=main
 # Evita duas atualizações ao mesmo tempo (/update no Telegram + atualização automática)
 mkdir -p data
 exec 9>data/update.lock
-flock -n 9 || { echo "Já há uma atualização a decorrer."; exit 1; }
+if command -v flock >/dev/null; then
+    flock -n 9 || { echo "Já há uma atualização a decorrer."; exit 1; }
+fi
 
 git fetch --quiet origin "$BRANCH" || { echo "Não foi possível contactar o GitHub."; exit 1; }
 OLD=$(git rev-parse HEAD)
