@@ -89,4 +89,6 @@ jobs:
         run: |
           sudo bash install.sh < /dev/null
           grep -c "✅ Installed" install.log | grep -qx 2
+          # the installer restarts the bot in the background: give it time to come back
+          for i in $(seq 1 30); do systemctl is-active --quiet steambot.service && break; sleep 2; done
           systemctl is-active steambot.service
