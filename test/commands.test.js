@@ -1,0 +1,165 @@
+'use strict';
+// Runs bot.js against a fake Steam and a fake Telegram and checks every command.
+// No network, no real accounts. Run with: npm test
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const Module = require('module');
+const { EventEmitter } = require('events');
+const assert = require('assert');
+
+const REPO = path.join(__dirname, '..');
+const RealSteamUser = require(path.join(REPO, 'node_modules', 'steam-user'));
+
+// ---------- fakes ----------
+const sent = [];
+class FakeSteamUser extends EventEmitter {
+    constructor(options) {
+        super();
+        this.options = options || {};
+        this.games = null;
+    }
+    logOn(details) {
+        // the 'guard' account asks for an email Steam Guard code first
+        if (details && details.accountName === 'guard') {
+            setImmediate(() => this.emit('steamGuard', 'example.com', code => {
+                this.guardCode = code;
+                this.steamID = '76500000000000002';
+                this.emit('refreshToken', 'dddd.eeee.ffff');
+                this.emit('loggedOn');
+            }, false));
+            return;
+        }
+        setImmediate(() => {
+            this.steamID = '76500000000000001';
+            this.emit('refreshToken', 'aaaa.bbbb.cccc');
+            this.emit('loggedOn');
+        });
+    }
+    gamesPlayed(games) { this.games = games; }
+    setPersona(state) { this.persona = state; }
+    logOff() {}
+    getUserOwnedApps() {
+        return Promise.resolve({ apps: [{ appid: 730, name: 'Counter-Strike 2', playtime_forever: 120 }] });
+    }
+    getPlayerCount() { return Promise.resolve(1); }
+    _resetExponentialBackoff() {}
+    _disconnect() {}
+}
+FakeSteamUser.EResult = RealSteamUser.EResult;
+FakeSteamUser.EPersonaState = RealSteamUser.EPersonaState;
+
+class FakeTelegramBot extends EventEmitter {
+    constructor() { super(); FakeTelegramBot.instance = this; }
+    sendMessage(chatId, text) { sent.push({ chatId, text }); return Promise.resolve(); }
+    deleteMessage() { return Promise.resolve(); }
+    setMyCommands() { return Promise.resolve(); }
+    isPolling() { return true; }
+    startPolling() { return Promise.resolve(); }
+    stopPolling() { return Promise.resolve(); }
+}
+
+const realLoad = Module._load;
+Module._load = function (request, ...rest) {
+    if (request === 'steam-user') return FakeSteamUser;
+    if (request === 'node-telegram-bot-api') return FakeTelegramBot;
+    return realLoad.call(this, request, ...rest);
+};
+
+// ---------- sandbox folder with its own config ----------
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steambot-test-'));
+fs.copyFileSync(path.join(REPO, 'bot.js'), path.join(dir, 'bot.js'));
+fs.writeFileSync(path.join(dir, '.env'), 'TELEGRAM_TOKEN=123456:TEST\nAUTHORIZED_USERS=1\n');
+fs.writeFileSync(path.join(dir, 'accounts.json'), JSON.stringify({
+    accounts: [{ username: 'acc1', password: 'pw', games: [730] }]
+}));
+process.env.NODE_PATH = path.join(REPO, 'node_modules');
+Module._initPaths();
+
+const errors = [];
+process.on('uncaughtException', e => errors.push(e));
+process.on('unhandledRejection', e => errors.push(e));
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+require(path.join(dir, 'bot.js'));
+
+// the handler bot.js registered for incoming Telegram messages
+const bot = { send: msg => FakeTelegramBot.instance.listeners('message')[0](msg) };
+
+let msgId = 1;
+async function cmd(text, from = 1) {
+    sent.length = 0;
+    bot.send({ message_id: msgId++, text, chat: { id: from }, from: { id: from } });
+    await sleep(150);
+    return sent.map(s => s.text).join('\n');
+}
+
+let failed = 0;
+async function check(name, text, expected, from) {
+    const out = await cmd(text, from);
+    const ok = expected instanceof RegExp ? expected.test(out) : out.includes(expected);
+    console.log(`${ok ? '✓' : '✗'} ${name}`);
+    if (!ok) { failed++; console.log(`   sent: ${JSON.stringify(text)}\n   got:  ${JSON.stringify(out)}`); }
+}
+
+(async () => {
+    await sleep(500); // let the account log in
+
+    const accounts = () => JSON.parse(fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8')).accounts;
+
+    await check('unauthorized user is refused', '/status', 'not allowed', 2);
+    await check('/status shows the account online with a session', '/status', /acc1: 🟢 online \| boost on .*🔑/);
+    await check('/help lists commands', '/help', 'Available commands');
+    await check('/listgames shows game names', '/listgames', 'Counter-Strike 2 (730)');
+    await check('/addgame adds', '/addgame acc1 440', '440 added to acc1');
+    assert.deepStrictEqual(accounts()[0].games, [730, 440]);
+    await check('/addgame duplicate is skipped', '/addgame acc1 440', 'already added');
+    await check('/addgame with a bad id is refused', '/addgame acc1 abc', 'Invalid command');
+    await check('/removegame removes', '/removegame acc1 440', '440 removed from acc1');
+    await check('/removegame unknown id is skipped', '/removegame acc1 999', 'not in list');
+    await check('/hours shows hours', '/hours', 'Counter-Strike 2 (730): 2.0 h');
+    await check('/stop', '/stop acc1', 'Idling stopped');
+    await check('/start all', '/start all', 'Idling started');
+    await check('/title sets a title', '/title acc1 Hello world', 'Title "Hello world" applied');
+    await check('/title off', '/title acc1 off', 'Title removed');
+    await cmd('/addgame acc1 ' + Array.from({ length: 31 }, (_, i) => 1000 + i).join(' '));
+    await check('/title warns when 32 games are set', '/title acc1 Hi', 'already had 32 games');
+    await cmd('/title acc1 off');
+    await cmd('/removegame acc1 ' + Array.from({ length: 31 }, (_, i) => 1000 + i).join(' '));
+    await check('/persona valid', '/persona acc1 away', 'Status away applied');
+    await check('/persona invalid', '/persona acc1 bogus', 'Use: /persona');
+    await check('/kick toggles', '/kick acc1', 'kick other sessions ON');
+    await check('/kick toggles back', '/kick acc1', 'kick other sessions OFF');
+    await check('/code without a pending request', '/code acc1 ABCDE', 'No pending code');
+    await check('/secret invalid', '/secret acc1 nope', 'Invalid shared secret');
+    await check('/secret valid', '/secret acc1 ' + Buffer.alloc(20, 1).toString('base64'), 'Shared secret saved');
+    await check('/secret off', '/secret acc1 off', 'Shared secret removed');
+    await check('/mod antiban on', '/mod antiban', 'Anti-ban mode enabled');
+    await check('/mod antiban off', '/mod antiban', 'Anti-ban mode disabled');
+    await check('/addaccount', '/addaccount acc2 pw2', 'Account acc2 added');
+    await sleep(1500);
+    await check('new account logs in', '/status', /acc2: 🟢 online/);
+    await check('/addaccount duplicate', '/addaccount ACC2 x', 'already exists');
+    await check('/addaccount reserved name', '/addaccount all x', 'reserved');
+    await check('/removeaccount asks to confirm', '/removeaccount acc2', 'To confirm');
+    await check('/removeaccount confirm', '/removeaccount acc2 confirm', 'Account acc2 removed');
+    assert.deepStrictEqual(accounts().map(a => a.username), ['acc1']);
+    await check('/restart', '/restart acc1', 'Restarting login for 1 account');
+    await check('Steam Guard request reaches Telegram', '/addaccount guard pw', /Account guard added/);
+    await sleep(1500);
+    await check('/status shows the pending code', '/status', /guard: 🔐 waiting for code/);
+    await check('/code with a bad code is refused', '/code guard !!', 'Invalid code');
+    await check('/code sends the code', '/code guard ab12c', 'Code sent for account guard');
+    await sleep(300);
+    await check('guarded account logs in after /code', '/status', /guard: 🟢 online .*🔑/);
+    await check('/removeaccount guard', '/removeaccount guard confirm', 'Account guard removed');
+    await check('unknown command', '/bogus', 'Unknown command');
+    await check('unknown account', '/stop nobody', 'Account not found');
+    await sleep(6000); // let /restart finish
+    await check('account is back after /restart', '/status', /acc1: 🟢 online/);
+
+    if (errors.length) { failed++; console.log('✗ uncaught errors:\n' + errors.map(e => e.stack || e).join('\n')); }
+    console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
+    fs.rmSync(dir, { recursive: true, force: true });
+    process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

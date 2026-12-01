@@ -42,3 +42,6 @@ jobs:
           [ "$code" -eq 124 ] || { echo "::error::bot.js exited with code $code"; exit 1; }
           grep -q "Bot started" bot.log
           ! grep -qE "uncaughtException|unhandledRejection" bot.log
+
+      - name: Command tests (fake Steam + fake Telegram)
+        run: npm test

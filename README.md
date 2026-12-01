@@ -101,7 +101,7 @@ You only open Telegram when you want to check on it.
 
 ## ⚡ Quick install
 
-> Tested on a **Raspberry Pi Zero W** running Raspberry Pi OS Lite (32-bit). Works on any Linux with systemd and Node.js 16+.
+> Tested on a **Raspberry Pi Zero W** running Raspberry Pi OS Lite (32-bit). Also works on other Debian-based Linux machines (Debian, Ubuntu) with systemd.
 
 **1. Clone the project**
 ```bash
@@ -118,14 +118,14 @@ The setup wizard asks for everything it needs:
 ```
 ==> Setup
    Telegram bot token: open @BotFather on Telegram → /newbot (or /mybots → API Token).
-   Bot token: ••••••••
+   Bot token:            (hidden while you type)
    Your Telegram user ID: send any message to @userinfobot and copy the Id number.
    Telegram ID(s): 123456789
    ✅ .env created
    Steam accounts: you can add them now, or later from Telegram with /addaccount.
    Add a Steam account now? [y/N] y
      Steam username: account1
-     Steam password: ••••••••
+     Steam password:     (hidden while you type)
      Game IDs to idle, separated by spaces [730]: 730 440
      ✅ account1 added
    Add a Steam account now? [y/N] n
@@ -217,7 +217,7 @@ If both files exist, the installer skips the wizard.
 
 Every 6 hours (or when you send `/update`) the Pi checks GitHub for a new version and restarts the bot with it.
 
-- 🧪 **Tested first:** every change runs through [CI](../../actions) (syntax, ShellCheck and a startup test). The Pi only installs versions that passed.
+- 🧪 **Tested first:** every change runs through [CI](../../actions) (syntax, ShellCheck, a startup test and a test of every Telegram command). The Pi only installs versions that passed.
 - ↩️ **Rollback:** if the new code still fails on the Pi, it goes back to the previous version automatically.
 You get a Telegram message: **🆕 Bot updated to: ...**
 
@@ -243,6 +243,7 @@ systemctl list-timers steambot-update     # next automatic update
 | `update.sh` | Update from GitHub, with rollback |
 | `steambot.service` | systemd service (starts with the Pi) |
 | `.github/workflows/ci.yml` | Tests every change before the Pi installs it |
+| `test/commands.test.js` | Tests every Telegram command against a fake Steam and Telegram |
 | `.env` 🔒 | Telegram token and authorized users |
 | `accounts.json` 🔒 | Steam accounts and games |
 | `data/` 🔒 | Saved sessions |

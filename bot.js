@@ -897,7 +897,10 @@ function handleMessage(msg) {
                 applyGames(e);
             }
             saveConfig();
-            send(chatId, title.toLowerCase() === 'off' ? '✅ Title removed.' : `✅ Title "${title}" applied.`);
+            // the title takes one of the 32 slots: warn when that pushes a game out
+            const full = title.toLowerCase() === 'off' ? [] : list.filter(e => sanitizeGames(e.account.games).length >= MAX_GAMES);
+            send(chatId, (title.toLowerCase() === 'off' ? '✅ Title removed.' : `✅ Title "${title}" applied.`) +
+                (full.length ? `\n⚠️ ${full.map(e => e.account.username).join(', ')} already had ${MAX_GAMES} games: the last one stops idling while the title is on.` : ''));
             break;
         }
         case '/kick': {
