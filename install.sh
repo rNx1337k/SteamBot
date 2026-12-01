@@ -143,7 +143,10 @@ fi
 echo "==> Hardware watchdog (reboots the Pi if the system freezes)"
 CONFIG_TXT=/boot/firmware/config.txt
 [ -f "$CONFIG_TXT" ] || CONFIG_TXT=/boot/config.txt
-grep -q '^dtparam=watchdog=on' "$CONFIG_TXT" || echo 'dtparam=watchdog=on' >> "$CONFIG_TXT"
+# config.txt only exists on a Raspberry Pi; on other machines this step is skipped
+if [ -f "$CONFIG_TXT" ]; then
+    grep -q '^dtparam=watchdog=on' "$CONFIG_TXT" || echo 'dtparam=watchdog=on' >> "$CONFIG_TXT"
+fi
 mkdir -p /etc/systemd/system.conf.d
 cat > /etc/systemd/system.conf.d/watchdog.conf <<EOF
 [Manager]
