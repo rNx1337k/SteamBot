@@ -13,6 +13,10 @@ fi
 BOT_DIR="$(cd "$(dirname "$0")" && pwd)"
 BOT_USER="${SUDO_USER:-pi}"
 
+# apt must never stop to ask questions (e.g. "which services should be restarted?"):
+# it would hang the install, and it would read the answers meant for the setup wizard
+export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=a
+
 # If the SSH connection drops halfway (e.g. Wi-Fi reconnects), the install keeps going until the end.
 # Everything is logged to install.log so you can check it later: tail install.log
 trap '' HUP

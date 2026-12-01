@@ -9,6 +9,7 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
@@ -49,6 +50,7 @@ jobs:
   # Installs the bot from scratch on a clean Debian-based machine, answering the setup wizard like a person would
   install:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
 
@@ -57,7 +59,7 @@ jobs:
           TOKEN="123456789:$(head -c 40 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 35)"
           # token, Telegram ID, add an account? yes, username, password, games, add another? no
           printf '%s\n1\ny\naccount1\nsecret pass"1\n730 440\nn\n' "$TOKEN" \
-            | script -qec "sudo bash install.sh" /dev/null | tee wizard.log
+            | timeout 600 script -qec "sudo bash install.sh" /dev/null | tee wizard.log
           echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
 
       - name: Check the result
