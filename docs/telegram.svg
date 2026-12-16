@@ -27,8 +27,8 @@
     <text x="38" y="190">Anti-ban: off</text>
     <text x="38" y="210">RAM: 82 MB | Uptime: 128.5 h</text>
     <text x="38" y="240" font-weight="700">👥 Accounts:</text>
-    <text x="38" y="262">main_account: 🟢 online | boost on | 🔑</text>
-    <text x="38" y="284">alt_account: 🟢 online | boost on | 🔑</text>
+    <text x="38" y="262">main_account: 🟢 online | idling on | 🔑</text>
+    <text x="38" y="284">alt_account: 🟢 online | idling on | 🔑</text>
     <text x="38" y="306">smurf_account: ⏸️ playing elsewhere | 🔑</text>
   </g>
 

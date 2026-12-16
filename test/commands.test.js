@@ -81,6 +81,7 @@ process.on('uncaughtException', e => errors.push(e));
 process.on('unhandledRejection', e => errors.push(e));
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+os.uptime = () => 60; // pretend the Pi has just booted
 require(path.join(dir, 'bot.js'));
 
 // the handler bot.js registered for incoming Telegram messages
@@ -104,11 +105,14 @@ async function check(name, text, expected, from) {
 
 (async () => {
     await sleep(500); // let the account log in
+    const bootMsg = sent.some(s => s.chatId === 1 && s.text.includes('The Pi restarted'));
+    console.log(`${bootMsg ? '✓' : '✗'} owner is told when the Pi has just booted`);
+    if (!bootMsg) failed++;
 
     const accounts = () => JSON.parse(fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8')).accounts;
 
     await check('unauthorized user is refused', '/status', 'not allowed', 2);
-    await check('/status shows the account online with a session', '/status', /acc1: 🟢 online \| boost on .*🔑/);
+    await check('/status shows the account online with a session', '/status', /acc1: 🟢 online \| idling on .*🔑/);
     await check('/status shows the version', '/status', /Status \(v\d+\.\d+\.\d+\)/);
     await check('/help lists commands', '/help', 'Available commands');
     await check('/listgames shows game names', '/listgames', 'Counter-Strike 2 (730)');
@@ -137,6 +141,10 @@ async function check(name, text, expected, from) {
     await check('/secret off', '/secret acc1 off', 'Shared secret removed');
     await check('/mod antiban on', '/mod antiban', 'Anti-ban mode enabled');
     await check('/mod antiban off', '/mod antiban', 'Anti-ban mode disabled');
+    await check('/antiban on', '/antiban', 'Anti-ban mode enabled');
+    await check('/antiban off', '/antiban', 'Anti-ban mode disabled');
+    await check('/kickothers alias', '/kickothers acc1', 'kick other sessions ON');
+    await check('/kickothers alias back', '/kickothers acc1', 'kick other sessions OFF');
     await check('/addaccount', '/addaccount acc2 pw2', 'Account acc2 added');
     await sleep(1500);
     await check('new account logs in', '/status', /acc2: 🟢 online/);

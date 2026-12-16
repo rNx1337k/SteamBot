@@ -183,7 +183,7 @@ If both files exist, the installer skips the wizard.
 | `/title <account\|all> <text\|off>` | Custom *"playing: ..."* title |
 | `/persona <account\|all> <state>` | `online` · `away` · `busy` · `snooze` · `invisible` · `offline` |
 | `/kick <account\|all>` | Kick other game sessions on the account |
-| `/mod antiban` | Toggle pauses and rotation every ~2h |
+| `/antiban` | Toggle pauses and rotation every ~2h |
 
 </details>
 

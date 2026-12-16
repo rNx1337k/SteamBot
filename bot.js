@@ -1,6 +1,7 @@
 'use strict';
 const path = require('path');
 const fs = require('fs');
+const os = require('os');
 const { execFile, execFileSync } = require('child_process');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 const SteamUser = require('steam-user');
@@ -596,7 +597,7 @@ function targets(arg) {
 }
 
 const HELP = `💡 Available commands:
-/mod antiban - Toggle pauses and game rotation every ~2h.
+/antiban - Toggle pauses and game rotation every ~2h.
 /start <username|all> - Start idling.
 /stop <username|all> - Stop idling.
 /restart <username|all> - Force a new login.
@@ -632,7 +633,7 @@ const BOT_COMMANDS = [
     ['title', 'Custom title: /title <account|all> <text|off>'],
     ['kick', 'Kick other sessions: /kick <account|all>'],
     ['secret', 'Shared secret: /secret <account> <secret|off>'],
-    ['mod', 'Anti-ban: /mod antiban'],
+    ['antiban', 'Toggle anti-ban mode (pauses and rotation)'],
     ['update', 'Update the bot from GitHub'],
     ['help', 'List all commands']
 ].map(([command, description]) => ({ command, description }));
@@ -675,14 +676,16 @@ function handleMessage(msg) {
     const args = parts.slice(1);
 
     switch (cmd) {
+        case '/antiban':
         case '/mod': {
-            const mode = (args[0] || '').toLowerCase();
+            // /mod antiban is the old name, kept so existing habits still work
+            const mode = cmd === '/antiban' ? 'antiban' : (args[0] || '').toLowerCase();
             if (mode === 'antiban') {
                 state.antiBanMode = !state.antiBanMode;
                 for (const e of entries.values()) applyGames(e);
                 send(chatId, `🔄 Anti-ban mode ${state.antiBanMode ? 'enabled' : 'disabled'}.`);
             } else {
-                send(chatId, '❌ Use: /mod antiban');
+                send(chatId, '❌ Use: /antiban');
                 return;
             }
             saveState();
@@ -828,7 +831,7 @@ function handleMessage(msg) {
                 const alive = e.connected && e.lastAlive ? ` | ✔ ${Math.round((Date.now() - e.lastAlive) / 60000)} min ago` : '';
                 const guard = readToken(e.account.username) ? '🔑' : '⚠️ no session';
                 const auto = e.account.sharedSecret ? ' | 2FA auto' : '';
-                return `${e.account.username}: ${s} | boost ${state.accounts[e.account.username] ? 'on' : 'off'}${alive} | ${guard}${auto}`;
+                return `${e.account.username}: ${s} | idling ${state.accounts[e.account.username] ? 'on' : 'off'}${alive} | ${guard}${auto}`;
             });
             const mem = Math.round(process.memoryUsage().rss / 1048576);
             const up = Math.round(process.uptime() / 3600 * 10) / 10;
@@ -904,7 +907,8 @@ function handleMessage(msg) {
                 (full.length ? `\n⚠️ ${full.map(e => e.account.username).join(', ')} already had ${MAX_GAMES} games: the last one stops idling while the title is on.` : ''));
             break;
         }
-        case '/kick': {
+        case '/kick':
+        case '/kickothers': {
             const list = targets(args[0]);
             if (!list) { send(chatId, '❌ Use: /kick <username|all>'); return; }
             for (const e of list) {
@@ -1036,15 +1040,19 @@ if (duplicateAccounts.length) {
     notify(`⚠️ Duplicate accounts in accounts.json were ignored: ${duplicateAccounts.join(', ')}`);
 }
 // Announce when starting on a new version (via /update or an automatic update)
+let updated = false;
 {
     const version = gitVersion();
     if (version) {
         let previous = null;
         try { previous = fs.readFileSync(VERSION_FILE, 'utf8').trim(); } catch {}
         if (version !== previous) {
-            if (previous) notify(`🆕 Bot updated to ${VERSION}: ${version}`);
+            if (previous) { notify(`🆕 Bot updated to ${VERSION}: ${version}`); updated = true; }
             try { fs.writeFileSync(VERSION_FILE, version); } catch {}
         }
     }
 }
+// Let the owner know the bot is back after a power cut or reboot (only right after
+// the system boots, so a crash loop can't flood the chat)
+if (!updated && os.uptime() < 15 * 60) notify(`🔌 The Pi restarted. Bot back online (${VERSION}) with ${entries.size} account(s).`);
 log(`🤖 Bot started (${VERSION}) with ${entries.size} account(s).`);
