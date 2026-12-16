@@ -3,6 +3,19 @@
 All notable changes to SteamBot are listed here.
 The project follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
+## [1.0.0] - 2026-12-16
+
+First stable release. Version 0.9.1 ran for two weeks on a Raspberry Pi Zero W without a single problem.
+
+### Added
+- `/antiban` toggles anti-ban mode in one word. `/mod antiban` still works.
+- `/kickothers` works as another name for `/kick`.
+- A Telegram message when the Pi has just booted (after a power cut or reboot), so you know the bot is back.
+
+### Changed
+- `/status` shows "idling on/off" instead of "boost on/off".
+- `package.json` declares the minimum Node.js version (16).
+
 ## [0.9.1] - 2026-12-01
 
 ### Fixed
@@ -36,5 +49,6 @@ First public release. Fully working and in daily use; version 1.0.0 will follow 
 ### Testing
 - CI on every change: syntax check, ShellCheck, a startup test and a test of every Telegram command against a fake Steam and Telegram.
 
+[1.0.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.0.0
 [0.9.1]: https://github.com/rNx1337k/SteamBot/releases/tag/v0.9.1
 [0.9.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v0.9.0
