@@ -40,7 +40,15 @@ class FakeSteamUser extends EventEmitter {
     setPersona(state) { this.persona = state; }
     logOff() {}
     getUserOwnedApps() {
-        return Promise.resolve({ apps: [{ appid: 730, name: 'Counter-Strike 2', playtime_forever: 120 }] });
+        const apps = [{ appid: 730, name: 'Counter-Strike 2', playtime_forever: 120 }, { appid: 4000, name: 'Garry\'s Mod', playtime_forever: 60 }];
+        (this.licences || []).forEach(id => apps.push({ appid: id, name: 'Free ' + id, playtime_forever: 0 }));
+        return Promise.resolve({ apps });
+    }
+    requestFreeLicense(ids) {
+        // Steam grants only the free ones: here the first 3, once
+        const granted = this.licences ? [] : ids.slice(0, 3);
+        this.licences = (this.licences || []).concat(granted);
+        return Promise.resolve({ grantedPackageIds: [], grantedAppIds: granted });
     }
     getPlayerCount() { return Promise.resolve(1); }
     _resetExponentialBackoff() {}
@@ -123,6 +131,12 @@ async function check(name, text, expected, from) {
     await check('/removegame removes', '/removegame acc1 440', '440 removed from acc1');
     await check('/removegame unknown id is skipped', '/removegame acc1 999', 'not in list');
     await check('/hours shows hours', '/hours', 'Counter-Strike 2 (730): 2.0 h');
+    await check('/fillgames needs an account', '/fillgames', 'Use: /fillgames');
+    await check('/fillgames fills owned and free games', '/fillgames acc1', /acc1: ✅ \+4 games \(5\/32\)[\s\S]*Free games added to the library: 3/);
+    await check('/fillgames again adds nothing', '/fillgames acc1', 'no new games');
+    await cmd('/removegame acc1 4000 440 570 1172470');
+    await check('/fillgames after removing adds them back', '/fillgames acc1', '+4 games');
+    await cmd('/removegame acc1 4000 440 570 1172470');
     await check('/stop', '/stop acc1', 'Idling stopped');
     await check('/start all', '/start all', 'Idling started');
     await check('/title sets a title', '/title acc1 Hello world', 'Title "Hello world" applied');

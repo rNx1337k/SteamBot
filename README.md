@@ -180,6 +180,7 @@ If both files exist, the installer skips the wizard.
 | `/stop <account\|all>` | Stop idling |
 | `/addgame <account> <id...>` | Add games (e.g. `/addgame account1 730 440`) |
 | `/removegame <account> <id...>` | Remove games |
+| `/fillgames <account\|all>` | Fill every free slot (up to 32) with games the account owns, then free-to-play games it gets for free |
 | `/title <account\|all> <text\|off>` | Custom *"playing: ..."* title |
 | `/persona <account\|all> <state>` | `online` · `away` · `busy` · `snooze` · `invisible` · `offline` |
 | `/kick <account\|all>` | Kick other game sessions on the account |
