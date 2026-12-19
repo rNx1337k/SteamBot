@@ -781,6 +781,8 @@ async function sendHours(chatId, list) {
             const { games, owned } = res;
             const lines = games.map(id => {
                 const app = owned.get(id);
+                // Steam leaves unplayed free-to-play games out of the list: they are 0 h, not missing
+                if (!app && FREE_NAMES.has(id)) return `• ${gameLabel(id)}: 0.0 h`;
                 if (!app) return `• ${gameLabel(id)}: ⚠️ not in library (hours don't count)`;
                 return `• ${gameLabel(id)}: ${(app.playtime_forever / 60).toFixed(1)} h`;
             });

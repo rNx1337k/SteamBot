@@ -137,6 +137,8 @@ async function check(name, text, expected, from) {
     await check('/fillgames again adds nothing', '/fillgames acc1', 'no new games');
     await cmd('/removegame acc1 4000');
     await check('/fillgames after removing adds it back', '/fillgames acc1', '+1 games');
+    await check('/hours shows unplayed free games as 0 h', '/hours acc1', 'Team Fortress 2 (440): 0.0 h');
+    await check('/hours does not call free games missing', '/hours acc1', /^(?![\s\S]*Team Fortress 2 \(440\): ⚠️)/);
     await cmd('/removegame acc1 4000 440 570 ' + FREE_IDS);
     await check('/stop', '/stop acc1', 'Idling stopped');
     await check('/start all', '/start all', 'Idling started');
