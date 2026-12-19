@@ -597,11 +597,40 @@ function targets(arg) {
 }
 
 // Free-to-play games the bot can add to a library on its own (a free Steam licence)
-const FREE_GAMES = [
-    440, 570, 730, 1172470, 230410, 236390, 444090, 386360, 578080, 1085660, 238960, 291550,
-    552990, 1599340, 2357570, 1203220, 1665460, 304050, 1240440, 2073850, 1938090, 1407200,
-    2139460, 1286830, 813820, 1449850, 1097150, 2507950, 438100, 1222670
-];
+const FREE_NAMES = new Map([
+    [440, "Team Fortress 2"],
+    [570, "Dota 2"],
+    [730, "Counter-Strike 2"],
+    [1172470, "Apex Legends"],
+    [230410, "Warframe"],
+    [236390, "War Thunder"],
+    [444090, "Paladins"],
+    [386360, "SMITE"],
+    [578080, "PUBG: BATTLEGROUNDS"],
+    [1085660, "Destiny 2"],
+    [238960, "Path of Exile"],
+    [291550, "Brawlhalla"],
+    [552990, "World of Warships"],
+    [1599340, "Lost Ark"],
+    [2357570, "Overwatch 2"],
+    [1203220, "NARAKA: BLADEPOINT"],
+    [1665460, "eFootball"],
+    [304050, "Trove"],
+    [1240440, "Halo Infinite"],
+    [2073850, "THE FINALS"],
+    [1938090, "Call of Duty"],
+    [1407200, "World of Tanks"],
+    [2139460, "Once Human"],
+    [1286830, "STAR WARS: The Old Republic"],
+    [813820, "Realm Royale Reforged"],
+    [1449850, "Yu-Gi-Oh! Master Duel"],
+    [1097150, "Fall Guys"],
+    [2507950, "Delta Force"],
+    [438100, "VRChat"],
+    [1222670, "The Sims 4"]
+]);
+const FREE_GAMES = [...FREE_NAMES.keys()];
+FREE_NAMES.forEach((n, id) => { if (!gameNames.has(id)) gameNames.set(id, n); });
 
 async function ownedApps(entry) {
     const res = await Promise.race([
@@ -1107,8 +1136,10 @@ async function saveHours() {
                 updated: Date.now(),
                 games: res.games.map(id => {
                     const app = res.owned.get(id);
-                    return app ? { id, name: app.name || null, minutes: app.playtime_forever || 0 }
-                        : { id, name: null, minutes: null, notOwned: true };
+                    if (app) return { id, name: app.name || FREE_NAMES.get(id) || null, minutes: app.playtime_forever || 0 };
+                    // Steam leaves unplayed free-to-play games out of the list: they are 0 h, not missing
+                    if (FREE_NAMES.has(id)) return { id, name: FREE_NAMES.get(id), minutes: 0 };
+                    return { id, name: null, minutes: null, notOwned: true };
                 })
             };
         } catch {
