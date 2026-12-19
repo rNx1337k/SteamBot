@@ -1005,6 +1005,45 @@ setInterval(() => {
     log(`📊 RAM ${Math.round(process.memoryUsage().rss / 1048576)} MB, uptime ${Math.round(process.uptime() / 60)} min`);
 }, 60 * 60 * 1000);
 
+// ---------- Hours file ----------
+// data/hours.json keeps the total hours of every game, so other tools (a home dashboard,
+// for example) can show them without logging in to Steam. Only usernames, game IDs and minutes.
+const HOURS_FILE = path.join(DATA_DIR, 'hours.json');
+const HOURS_INTERVAL = 30 * 60 * 1000;
+
+async function saveHours() {
+    let saved = {};
+    try { saved = JSON.parse(fs.readFileSync(HOURS_FILE, 'utf8')).accounts || {}; } catch {}
+    const accounts = {};
+    for (const entry of entries.values()) {
+        const name = entry.account.username;
+        try {
+            const res = await fetchOwned(entry);
+            if (!res) { if (saved[name]) accounts[name] = saved[name]; continue; }
+            accounts[name] = {
+                updated: Date.now(),
+                games: res.games.map(id => {
+                    const app = res.owned.get(id);
+                    return app ? { id, name: app.name || null, minutes: app.playtime_forever || 0 }
+                        : { id, name: null, minutes: null, notOwned: true };
+                })
+            };
+        } catch {
+            if (saved[name]) accounts[name] = saved[name];  // keep the last good value
+        }
+    }
+    const tmp = HOURS_FILE + '.tmp';
+    fs.writeFileSync(tmp, JSON.stringify({ updated: Date.now(), accounts }));
+    fs.renameSync(tmp, HOURS_FILE);
+}
+
+function saveHoursSafe() {
+    if (shuttingDown) return;
+    saveHours().catch(err => log(`⚠️ hours file: ${err.message}`));
+}
+setTimeout(saveHoursSafe, 3 * 60 * 1000).unref();  // after the accounts have logged in
+setInterval(saveHoursSafe, HOURS_INTERVAL).unref();
+
 // ---------- Process ----------
 process.on('unhandledRejection', reason => log(`⚠️ unhandledRejection: ${(reason && reason.stack) || reason}`));
 process.on('uncaughtException', err => {
