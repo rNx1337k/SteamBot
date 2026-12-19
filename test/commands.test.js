@@ -203,6 +203,16 @@ async function check(name, text, expected, from) {
     console.log(`${okChat ? '✓' : '✗'} chat log keeps the conversation without secrets`);
     if (!okChat) { failed++; console.log('   ' + raw.slice(-600)); }
 
+    // a long reply cut in the middle of an emoji must still be valid text
+    await cmd('/addgame acc1 ' + Array.from({ length: 30 }, (_, i) => 2000 + i).join(' '));
+    for (let i = 0; i < 12; i++) await local('/listgames');
+    await sleep(700);
+    const kept = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'chat.json'), 'utf8')).messages;
+    const broken = kept.some(m => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(m.text));
+    console.log(`${!broken ? '✓' : '✗'} chat log never keeps half an emoji`);
+    if (broken) failed++;
+    await cmd('/removegame acc1 ' + Array.from({ length: 30 }, (_, i) => 2000 + i).join(' '));
+
     await sleep(6000); // let /restart finish
     await check('account is back after /restart', '/status', /acc1: 🟢 online/);
 

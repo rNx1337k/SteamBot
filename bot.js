@@ -220,9 +220,15 @@ function splitMessage(text, max = 4000) {
 // the conversation. Secrets typed in commands are masked before they are kept.
 const CHAT_FILE = path.join(DATA_DIR, 'chat.json');
 const CHAT_MAX = 40;
+let chatTimer = null;
+// cutting a long message can split an emoji in half: drop the half left over
+const wellFormed = t => String(t).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
 let chatLog = [];
 try { chatLog = JSON.parse(fs.readFileSync(CHAT_FILE, 'utf8')).messages || []; } catch {}
-let chatTimer = null;
+if (chatLog.some(m => m && typeof m.text === 'string' && wellFormed(m.text) !== m.text)) {
+    chatLog = chatLog.map(m => ({ ...m, text: wellFormed(m.text || '') }));
+    try { fs.writeFileSync(CHAT_FILE, JSON.stringify({ messages: chatLog })); } catch {}
+}
 
 function maskSecrets(text) {
     const parts = String(text).trim().split(/\s+/);
@@ -233,7 +239,7 @@ function maskSecrets(text) {
 }
 
 function logChat(from, text, via) {
-    chatLog.push({ t: Date.now(), from, via, text: String(text).slice(0, 1500) });
+    chatLog.push({ t: Date.now(), from, via, text: wellFormed(String(text).slice(0, 1500)) });
     if (chatLog.length > CHAT_MAX) chatLog = chatLog.slice(-CHAT_MAX);
     if (chatTimer) return;
     chatTimer = setTimeout(() => {
