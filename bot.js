@@ -596,6 +596,60 @@ function targets(arg) {
     return e ? [e] : null;
 }
 
+// Free-to-play games the bot can add to a library on its own (a free Steam licence)
+const FREE_GAMES = [
+    440, 570, 730, 1172470, 230410, 236390, 444090, 386360, 578080, 1085660, 238960, 291550,
+    552990, 1599340, 2357570, 1203220, 1665460, 304050, 1240440, 2073850, 1938090, 1407200,
+    2139460, 1286830, 813820, 1449850, 1097150, 2507950, 438100, 1222670
+];
+
+async function ownedApps(entry) {
+    const res = await Promise.race([
+        entry.client.getUserOwnedApps(entry.client.steamID, { includePlayedFreeGames: true, includeFreeSub: true, includeAppInfo: true }),
+        sleep(30000).then(() => { throw new Error('no response from Steam'); })
+    ]);
+    return (res && res.apps) || [];
+}
+
+// Fills the free game slots of an account: first games it already owns (most played first),
+// then free-to-play games it gets a free licence for. Never removes a game.
+async function fillGames(entry) {
+    if (!entry.connected || !entry.client.steamID) throw new Error('offline');
+    const acc = entry.account;
+    acc.games = sanitizeGames(acc.games);
+    const hasTitle = typeof acc.customTitle === 'string' && acc.customTitle.trim() !== '';
+    const maxGames = MAX_GAMES - (hasTitle ? 1 : 0);
+    if (acc.games.length >= maxGames) return { added: [], claimed: [], maxGames };
+    let owned = await ownedApps(entry);
+    const ownedIds = new Set(owned.map(a => a.appid));
+    const missing = acc.games.length + owned.filter(a => !acc.games.includes(a.appid)).length;
+    let claimed = [];
+    const toClaim = FREE_GAMES.filter(id => !ownedIds.has(id));
+    if (missing < maxGames && toClaim.length) {
+        try {
+            const r = await Promise.race([entry.client.requestFreeLicense(toClaim), sleep(30000).then(() => null)]);
+            claimed = ((r && r.grantedAppIds) || []).filter(id => toClaim.includes(id));
+        } catch (err) {
+            log(`⚠️ free licences (${acc.username}): ${err.message}`);
+        }
+        if (claimed.length) owned = await ownedApps(entry);
+    }
+    const added = [];
+    const candidates = owned.filter(a => !acc.games.includes(a.appid))
+        .sort((x, y) => (y.playtime_forever || 0) - (x.playtime_forever || 0));
+    for (const app of candidates) {
+        if (acc.games.length >= maxGames) break;
+        acc.games.push(app.appid);
+        added.push(app.appid);
+        if (app.name) gameNames.set(app.appid, app.name);
+    }
+    if (added.length) {
+        saveConfig();
+        applyGames(entry);
+    }
+    return { added, claimed, maxGames };
+}
+
 const HELP = `💡 Available commands:
 /antiban - Toggle pauses and game rotation every ~2h.
 /start <username|all> - Start idling.
@@ -605,6 +659,7 @@ const HELP = `💡 Available commands:
 /removeaccount <username> confirm - Remove an account.
 /addgame <username> <game_id> [game_id...] - Add games.
 /removegame <username> <game_id> [game_id...] - Remove games.
+/fillgames <username|all> - Fill every free slot (up to 32 games) with owned and free-to-play games.
 /listgames - List the games on every account.
 /hours [username|all] - Total hours on each game.
 /status - Bot and account status.
@@ -628,6 +683,7 @@ const BOT_COMMANDS = [
     ['removeaccount', 'Remove an account: /removeaccount <account> confirm'],
     ['addgame', 'Add games: /addgame <account> <id...>'],
     ['removegame', 'Remove games: /removegame <account> <id...>'],
+    ['fillgames', 'Fill all 32 game slots: /fillgames <account|all>'],
     ['code', 'Steam Guard code: /code <account> <code>'],
     ['persona', 'Profile status: /persona <account|all> <state>'],
     ['title', 'Custom title: /title <account|all> <text|off>'],
@@ -807,6 +863,28 @@ function handleMessage(msg) {
                 done.length ? `✅ ${done.join(', ')} ${verb} ${acc.username}.` : '',
                 skipped.length ? `⚠️ Skipped: ${skipped.join(', ')}` : ''
             ].filter(Boolean).join('\n'));
+            break;
+        }
+        case '/fillgames': {
+            const list = targets(args[0]);
+            if (!list) { send(chatId, '❌ Use: /fillgames <username|all>'); return; }
+            send(chatId, `⏳ Filling the game slots of ${list.length === 1 ? list[0].account.username : list.length + ' accounts'}...`);
+            (async () => {
+                const blocks = [];
+                for (const e of list) {
+                    try {
+                        const { added, claimed, maxGames } = await fillGames(e);
+                        const n = sanitizeGames(e.account.games).length;
+                        blocks.push(`👤 ${e.account.username}: ${added.length ? `✅ +${added.length} games` : 'no new games'} (${n}/${maxGames})` +
+                            (claimed.length ? `\n🎁 Free games added to the library: ${claimed.length}` : '') +
+                            (added.length ? `\n${fmtGames(added)}` : ''));
+                    } catch (err) {
+                        blocks.push(`👤 ${e.account.username}: ❌ ${err.message}`);
+                    }
+                }
+                send(chatId, blocks.join('\n\n'));
+                saveHoursSafe();
+            })().catch(err => send(chatId, `❌ ${err.message}`));
             break;
         }
         case '/listgames': {
