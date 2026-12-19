@@ -40,9 +40,8 @@ class FakeSteamUser extends EventEmitter {
     setPersona(state) { this.persona = state; }
     logOff() {}
     getUserOwnedApps() {
-        const apps = [{ appid: 730, name: 'Counter-Strike 2', playtime_forever: 120 }, { appid: 4000, name: 'Garry\'s Mod', playtime_forever: 60 }];
-        (this.licences || []).forEach(id => apps.push({ appid: id, name: 'Free ' + id, playtime_forever: 0 }));
-        return Promise.resolve({ apps });
+        // like Steam: unplayed free-to-play games are left out
+        return Promise.resolve({ apps: [{ appid: 730, name: 'Counter-Strike 2', playtime_forever: 120 }, { appid: 4000, name: 'Garry\'s Mod', playtime_forever: 60 }] });
     }
     requestFreeLicense(ids) {
         // Steam grants only the free ones: here the first 3, once
@@ -104,6 +103,7 @@ async function cmd(text, from = 1) {
 }
 
 let failed = 0;
+const FREE_IDS = '1172470 230410 236390 444090 386360 578080 1085660 238960 291550 552990 1599340 2357570 1203220 1665460 304050 1240440 2073850 1938090 1407200 2139460 1286830 813820 1449850 1097150 2507950 438100 1222670';
 async function check(name, text, expected, from) {
     const out = await cmd(text, from);
     const ok = expected instanceof RegExp ? expected.test(out) : out.includes(expected);
@@ -133,10 +133,11 @@ async function check(name, text, expected, from) {
     await check('/hours shows hours', '/hours', 'Counter-Strike 2 (730): 2.0 h');
     await check('/fillgames needs an account', '/fillgames', 'Use: /fillgames');
     await check('/fillgames fills owned and free games', '/fillgames acc1', /acc1: ✅ \+4 games \(5\/32\)[\s\S]*Free games added to the library: 3/);
+    await check('/fillgames adds free games the account already holds', '/fillgames acc1', '+26 games (31/32)');
     await check('/fillgames again adds nothing', '/fillgames acc1', 'no new games');
-    await cmd('/removegame acc1 4000 440 570 1172470');
-    await check('/fillgames after removing adds them back', '/fillgames acc1', '+4 games');
-    await cmd('/removegame acc1 4000 440 570 1172470');
+    await cmd('/removegame acc1 4000');
+    await check('/fillgames after removing adds it back', '/fillgames acc1', '+1 games');
+    await cmd('/removegame acc1 4000 440 570 ' + FREE_IDS);
     await check('/stop', '/stop acc1', 'Idling stopped');
     await check('/start all', '/start all', 'Idling started');
     await check('/title sets a title', '/title acc1 Hello world', 'Title "Hello world" applied');

@@ -620,25 +620,30 @@ async function fillGames(entry) {
     const hasTitle = typeof acc.customTitle === 'string' && acc.customTitle.trim() !== '';
     const maxGames = MAX_GAMES - (hasTitle ? 1 : 0);
     if (acc.games.length >= maxGames) return { added: [], claimed: [], maxGames };
-    let owned = await ownedApps(entry);
+    const owned = await ownedApps(entry);
     const ownedIds = new Set(owned.map(a => a.appid));
     const missing = acc.games.length + owned.filter(a => !acc.games.includes(a.appid)).length;
-    let claimed = [];
-    const toClaim = FREE_GAMES.filter(id => !ownedIds.has(id));
+    // Steam leaves unplayed free-to-play games out of the owned list, so the
+    // free games it accepts are added by ID, even when they were claimed before
+    let claimed = [], free = [];
+    const toClaim = FREE_GAMES.filter(id => !ownedIds.has(id) && !acc.games.includes(id));
     if (missing < maxGames && toClaim.length) {
         try {
-            const r = await Promise.race([entry.client.requestFreeLicense(toClaim), sleep(30000).then(() => null)]);
+            const r = await Promise.race([entry.client.requestFreeLicense(toClaim), sleep(30000).then(() => { throw new Error('no response from Steam'); })]);
             claimed = ((r && r.grantedAppIds) || []).filter(id => toClaim.includes(id));
+            // nothing new granted: the account already holds these licences
+            free = claimed.length ? claimed : toClaim;
         } catch (err) {
             log(`⚠️ free licences (${acc.username}): ${err.message}`);
         }
-        if (claimed.length) owned = await ownedApps(entry);
     }
     const added = [];
     const candidates = owned.filter(a => !acc.games.includes(a.appid))
-        .sort((x, y) => (y.playtime_forever || 0) - (x.playtime_forever || 0));
+        .sort((x, y) => (y.playtime_forever || 0) - (x.playtime_forever || 0))
+        .concat(free.filter(id => !ownedIds.has(id)).map(id => ({ appid: id })));
     for (const app of candidates) {
         if (acc.games.length >= maxGames) break;
+        if (acc.games.includes(app.appid)) continue;
         acc.games.push(app.appid);
         added.push(app.appid);
         if (app.name) gameNames.set(app.appid, app.name);
