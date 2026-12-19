@@ -1084,7 +1084,7 @@ function handleMessage(msg) {
 // data/inbox (same user as the bot). Replies go to the owner's Telegram chat as usual.
 const INBOX_DIR = path.join(DATA_DIR, 'inbox');
 try { fs.mkdirSync(INBOX_DIR, { recursive: true }); } catch {}
-setInterval(() => {
+function readInbox() {
     if (shuttingDown || !AUTHORIZED_USERS.length) return;
     let files = [];
     try { files = fs.readdirSync(INBOX_DIR).filter(f => f.endsWith('.json')).sort(); } catch { return; }
@@ -1101,7 +1101,15 @@ setInterval(() => {
             log(`⚠️ Error handling local command: ${err.stack || err.message}`);
         }
     }
-}, 2000).unref();
+}
+// answered as soon as the file lands; the timer is a fallback if the watch stops
+let inboxTimer = null;
+try {
+    fs.watch(INBOX_DIR, () => { if (!inboxTimer) inboxTimer = setTimeout(() => { inboxTimer = null; readInbox(); }, 50); }).unref();
+} catch (err) {
+    log(`⚠️ inbox watch: ${err.message}`);
+}
+setInterval(readInbox, 2000).unref();
 
 bot.on('message', msg => {
     try {
