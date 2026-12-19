@@ -3,6 +3,11 @@
 All notable changes to SteamBot are listed here.
 The project follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
+## [Unreleased]
+
+### Added
+- The bot saves the total hours of every game to `data/hours.json` every 30 minutes, so other tools (a home dashboard, for example) can show them. The file has only usernames, game IDs and minutes, never passwords or tokens.
+
 ## [1.0.0] - 2026-12-16
 
 First stable release. Version 0.9.1 ran for two weeks on a Raspberry Pi Zero W without a single problem.
