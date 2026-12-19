@@ -179,6 +179,30 @@ async function check(name, text, expected, from) {
     await check('/removeaccount guard', '/removeaccount guard confirm', 'Account guard removed');
     await check('unknown command', '/bogus', 'Unknown command');
     await check('unknown account', '/stop nobody', 'Account not found');
+    // commands from the home dashboard (data/inbox) and the local chat log
+    async function local(text) {
+        sent.length = 0;
+        fs.writeFileSync(path.join(dir, 'data', 'inbox', `${Date.now()}.json`), JSON.stringify({ text }));
+        await sleep(2600);
+        return sent.map(s => s.text).join('\n');
+    }
+    let out = await local('/listgames');
+    console.log(`${out.includes('Counter-Strike 2 (730)') ? '✓' : '✗'} local command is answered`);
+    if (!out.includes('Counter-Strike 2 (730)')) failed++;
+    out = await local('/addaccount x secretpw');
+    console.log(`${out.includes('only works from Telegram') ? '✓' : '✗'} local command with a password is refused`);
+    if (!out.includes('only works from Telegram')) failed++;
+    await cmd('/secret acc1 ' + Buffer.alloc(20, 1).toString('base64'));
+    await cmd('/secret acc1 off');
+    await sleep(700);
+    const chat = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'chat.json'), 'utf8')).messages;
+    const raw = JSON.stringify(chat);
+    const okChat = chat.some(m => m.from === 'me' && m.via === 'local' && m.text === '/listgames') &&
+        chat.some(m => m.from === 'bot' && m.text.includes('Counter-Strike 2 (730)')) &&
+        !raw.includes('secretpw') && !raw.includes(Buffer.alloc(20, 1).toString('base64')) && chat.length <= 40;
+    console.log(`${okChat ? '✓' : '✗'} chat log keeps the conversation without secrets`);
+    if (!okChat) { failed++; console.log('   ' + raw.slice(-600)); }
+
     await sleep(6000); // let /restart finish
     await check('account is back after /restart', '/status', /acc1: 🟢 online/);
 

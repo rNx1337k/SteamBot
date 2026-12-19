@@ -215,7 +215,42 @@ function splitMessage(text, max = 4000) {
     return parts;
 }
 
+// ---------- Local chat (home dashboard) ----------
+// The last messages with the owner, so a dashboard on the home network can show
+// the conversation. Secrets typed in commands are masked before they are kept.
+const CHAT_FILE = path.join(DATA_DIR, 'chat.json');
+const CHAT_MAX = 40;
+let chatLog = [];
+try { chatLog = JSON.parse(fs.readFileSync(CHAT_FILE, 'utf8')).messages || []; } catch {}
+let chatTimer = null;
+
+function maskSecrets(text) {
+    const parts = String(text).trim().split(/\s+/);
+    const cmd = (parts[0] || '').toLowerCase().replace(/@\w+$/, '');
+    if (cmd === '/addaccount' && parts.length > 2) return [parts[0], parts[1], ...parts.slice(2).map(() => '••••')].join(' ');
+    if (cmd === '/secret' && parts.length > 2 && parts[2].toLowerCase() !== 'off') return [parts[0], parts[1], '••••'].join(' ');
+    return String(text);
+}
+
+function logChat(from, text, via) {
+    chatLog.push({ t: Date.now(), from, via, text: String(text).slice(0, 1500) });
+    if (chatLog.length > CHAT_MAX) chatLog = chatLog.slice(-CHAT_MAX);
+    if (chatTimer) return;
+    chatTimer = setTimeout(() => {
+        chatTimer = null;
+        try {
+            const tmp = CHAT_FILE + '.tmp';
+            fs.writeFileSync(tmp, JSON.stringify({ messages: chatLog }));
+            fs.renameSync(tmp, CHAT_FILE);
+        } catch (err) {
+            log(`⚠️ chat file: ${err.message}`);
+        }
+    }, 500);
+    chatTimer.unref();
+}
+
 async function send(chatId, text) {
+    if (chatId === AUTHORIZED_USERS[0]) logChat('bot', text);
     for (const part of splitMessage(String(text))) {
         try {
             await bot.sendMessage(chatId, part);
@@ -764,6 +799,12 @@ function handleMessage(msg) {
     const parts = msg.text.trim().split(/\s+/);
     const cmd = parts[0].toLowerCase().replace(/@\w+$/, '');
     const args = parts.slice(1);
+    if (chatId === AUTHORIZED_USERS[0] || msg.local) logChat('me', maskSecrets(msg.text), msg.local ? 'local' : 'telegram');
+    // secrets never travel through the home dashboard
+    if (msg.local && ['/addaccount', '/secret'].includes(cmd)) {
+        send(chatId, `🔒 ${cmd} only works from Telegram, because it carries a password or a secret.`);
+        return;
+    }
 
     switch (cmd) {
         case '/antiban':
@@ -1038,6 +1079,29 @@ function handleMessage(msg) {
             send(chatId, '❓ Unknown command. Send /help to see all commands.');
     }
 }
+
+// Commands from the home dashboard: the Pi's status script drops a small file in
+// data/inbox (same user as the bot). Replies go to the owner's Telegram chat as usual.
+const INBOX_DIR = path.join(DATA_DIR, 'inbox');
+try { fs.mkdirSync(INBOX_DIR, { recursive: true }); } catch {}
+setInterval(() => {
+    if (shuttingDown || !AUTHORIZED_USERS.length) return;
+    let files = [];
+    try { files = fs.readdirSync(INBOX_DIR).filter(f => f.endsWith('.json')).sort(); } catch { return; }
+    for (const f of files.slice(0, 5)) {
+        const file = path.join(INBOX_DIR, f);
+        let text = '';
+        try { text = String(JSON.parse(fs.readFileSync(file, 'utf8')).text || ''); } catch {}
+        try { fs.unlinkSync(file); } catch {}
+        if (!/^\/[a-z]/i.test(text) || text.length > 300) continue;
+        const id = AUTHORIZED_USERS[0];
+        try {
+            handleMessage({ text, local: true, chat: { id }, from: { id } });
+        } catch (err) {
+            log(`⚠️ Error handling local command: ${err.stack || err.message}`);
+        }
+    }
+}, 2000).unref();
 
 bot.on('message', msg => {
     try {

@@ -8,6 +8,7 @@ The project follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PAT
 ### Added
 - The bot saves the total hours of every game to `data/hours.json` every 30 minutes, so other tools (a home dashboard, for example) can show them. The file has only usernames, game IDs and minutes, never passwords or tokens.
 - `/fillgames <account|all>` fills every free game slot (up to 32): first the games the account already owns, most played first, then free-to-play games added to its library with a free licence. It never removes a game.
+- Local chat for a home dashboard: the last 40 messages with the owner are kept in `data/chat.json` (passwords and shared secrets masked), and commands can be dropped in `data/inbox` by a script on the Pi. Replies still go to Telegram. `/addaccount` and `/secret` are refused from there.
 
 ## [1.0.0] - 2026-12-16
 
