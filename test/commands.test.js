@@ -50,6 +50,7 @@ class FakeSteamUser extends EventEmitter {
         return Promise.resolve({ grantedPackageIds: [], grantedAppIds: granted });
     }
     getPlayerCount() { return Promise.resolve(1); }
+    getProductChanges() { return Promise.resolve({ currentChangeNumber: 1 }); }
     _resetExponentialBackoff() {}
     _disconnect() {}
 }
@@ -120,6 +121,7 @@ async function check(name, text, expected, from) {
     const accounts = () => JSON.parse(fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8')).accounts;
 
     await check('unauthorized user is refused', '/status', 'not allowed', 2);
+    await check('unauthorized user is not answered again right away', '/status', /^$/, 2);
     await check('/status shows the account online with a session', '/status', /acc1: 🟢 online \| idling on .*🔑/);
     await check('/status shows the version', '/status', /Status \(v\d+\.\d+\.\d+\)/);
     await check('/help lists commands', '/help', 'Available commands');

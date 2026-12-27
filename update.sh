@@ -61,6 +61,8 @@ if ! git diff --quiet "$OLD" "$NEW" -- package.json package-lock.json; then
 fi
 
 node --check bot.js || rollback "The new bot.js has errors."
+# A broken or half-installed library would only show up after the restart, with the bot already down
+node -e 'for (const name of Object.keys(require("./package.json").dependencies)) require(name);' >/dev/null || rollback "The new libraries do not load."
 chmod +x update.sh 2>/dev/null
 
 echo "Updated: $(git log --format='%h %s' "$OLD..$NEW" | head -5)"

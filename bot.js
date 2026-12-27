@@ -22,6 +22,10 @@ const GAMES_REFRESH = 60 * 60 * 1000;     // resend the games every hour
 const NOTIFY_COOLDOWN = 60 * 60 * 1000;   // don't repeat the same error on Telegram
 const GUARD_TIMEOUT = 15 * 60 * 1000;     // unanswered Steam Guard code request expires
 const GUARD_RETRY = 60 * 60 * 1000;       // retry after a code request expires
+const WATCHDOG_INTERVAL = 5 * 60 * 1000;
+const OFFLINE_ALERT = 30 * 60 * 1000;     // tell the owner when an account is offline this long
+const SEND_RETRIES = [5000, 15000, 45000, 120000]; // waits between attempts to send a Telegram message
+const REFUSE_COOLDOWN = 60 * 60 * 1000;   // answer each unauthorized chat at most once an hour
 const MAX_WRONG_CODES = 3;                // wrong automatic 2FA codes in a row before giving up
 const E = SteamUser.EResult;
 const PERSONAS = {
@@ -140,6 +144,8 @@ function saveConfig() {
         writeJsonAtomic(ACCOUNTS_FILE, config);
     } catch (err) {
         log(`⚠️ Error saving accounts.json: ${err.message}`);
+        // the reply to the command says it worked: warn that a restart would undo it
+        notify(`⚠️ Could not save accounts.json (${err.code || err.message}). The last change will be lost when the bot restarts. Is the SD card full?`);
     }
 }
 
@@ -255,14 +261,35 @@ function logChat(from, text, via) {
     chatTimer.unref();
 }
 
+// How long to wait before sending again, or null when trying again can't help (blocked chat, bad request)
+function sendRetryDelay(err, attempt) {
+    if (shuttingDown || attempt >= SEND_RETRIES.length) return null;
+    const status = err.response && err.response.statusCode;
+    if (status === 429) {
+        const body = err.response.body;
+        const wait = Number(body && body.parameters && body.parameters.retry_after) || 0;
+        return Math.min(Math.max(wait * 1000, SEND_RETRIES[attempt]), 5 * 60 * 1000);
+    }
+    return !status || status >= 500 ? SEND_RETRIES[attempt] : null;
+}
+
+// Tries again when the network or Telegram fails: right after a reboot the Wi-Fi is often
+// not up yet, and the message would be lost
 async function send(chatId, text) {
     if (chatId === AUTHORIZED_USERS[0]) logChat('bot', text);
     for (const part of splitMessage(String(text))) {
-        try {
-            await bot.sendMessage(chatId, part);
-        } catch (err) {
-            log(`⚠️ Failed to send Telegram message: ${err.message}`);
-            return;
+        for (let attempt = 0; ; attempt++) {
+            try {
+                await bot.sendMessage(chatId, part);
+                break;
+            } catch (err) {
+                const delay = sendRetryDelay(err, attempt);
+                if (delay === null) {
+                    log(`⚠️ Failed to send Telegram message: ${err.message}`);
+                    return;
+                }
+                await sleep(delay);
+            }
         }
     }
 }
@@ -393,6 +420,7 @@ function notifyError(entry, text) {
     if (entry.lastNotifyText === text && now - entry.lastNotifyAt < NOTIFY_COOLDOWN) return;
     entry.lastNotifyText = text;
     entry.lastNotifyAt = now;
+    entry.offlineAlerted = true; // the owner already knows about this outage
     notify(text);
 }
 
@@ -454,6 +482,7 @@ function createClient(entry) {
                             `The shared secret is probably wrong — fix it with /secret ${username} <shared_secret>. ` +
                             `Retrying in ${GUARD_RETRY / 60000} min.`);
                         entry.wrongCodes = 0;
+                        entry.offlineAlerted = true;
                         resetClient(entry, GUARD_RETRY);
                         return;
                     }
@@ -484,6 +513,12 @@ function createClient(entry) {
         entry.lastNotifyText = null;
         entry.pendingGuard = null;
         entry.blocked = false;
+        const offlineFor = entry.offlineSince ? Date.now() - entry.offlineSince : 0;
+        if (entry.offlineAlerted && offlineFor >= OFFLINE_ALERT) {
+            notify(`✅ ${username} is back online (it was offline for ${Math.round(offlineFor / 60000)} min).`);
+        }
+        entry.offlineSince = 0;
+        entry.offlineAlerted = false;
         log(`✅ Logged in: ${username}`);
         setPersona(entry);
         // fetch the game names before announcing (max. 20s; on failure, show only the IDs)
@@ -494,6 +529,7 @@ function createClient(entry) {
 
     client.on('disconnected', (eresult, msg) => {
         entry.connected = false;
+        entry.offlineSince = entry.offlineSince || Date.now();
         stopRotation(entry);
         if (shuttingDown) return;
         // steam-user's autoRelogin handles reconnecting; the watchdog covers getting stuck
@@ -505,6 +541,7 @@ function createClient(entry) {
     client.on('error', err => {
         entry.loggingIn = false;
         entry.connected = false;
+        entry.offlineSince = entry.offlineSince || Date.now();
         stopRotation(entry);
         if (shuttingDown) return;
 
@@ -567,6 +604,7 @@ function disposeClient(entry) {
     clearTimeout(entry.retryTimer);
     entry.retryTimer = null;
     entry.connected = false;
+    entry.offlineSince = entry.offlineSince || Date.now();
     entry.loggingIn = false;
     entry.pendingGuard = null;
 }
@@ -585,7 +623,7 @@ function addEntry(account, loginDelay) {
         pendingGuard: null, pendingGuardMobile: false, pendingGuardAt: 0,
         usingToken: false, announced: false, paused: false,
         probing: false, probeFails: 0, lastAlive: 0, lastGamesSent: 0,
-        lastNotifyText: null, lastNotifyAt: 0
+        lastNotifyText: null, lastNotifyAt: 0, offlineSince: Date.now(), offlineAlerted: false
     };
     createClient(entry);
     entries.set(account.username, entry);
@@ -794,12 +832,19 @@ async function sendHours(chatId, list) {
     send(chatId, `⏱️ Hours:\n\n${blocks.join('\n\n')}`);
 }
 
+const refused = new Map(); // unauthorized chat -> last time it got an answer
+
 function handleMessage(msg) {
     if (!msg || typeof msg.text !== 'string' || !msg.chat) return;
     const chatId = msg.chat.id;
     const fromId = msg.from && msg.from.id;
 
     if (!AUTHORIZED_USERS.includes(chatId) && !AUTHORIZED_USERS.includes(fromId)) {
+        // the bot is public on Telegram: a stranger flooding it must not use up its message limit
+        const now = Date.now();
+        if (now - (refused.get(chatId) || 0) < REFUSE_COOLDOWN) return;
+        if (refused.size >= 1000) refused.clear();
+        refused.set(chatId, now);
         send(chatId, '⛔ You are not allowed to control this bot.');
         return;
     }
@@ -1007,6 +1052,7 @@ function handleMessage(msg) {
             if (!/^[a-zA-Z0-9]{5,7}$/.test(code || '')) { send(chatId, '❌ Invalid code. Letters and numbers only, 5 to 7 characters.'); return; }
             const cb = entry.pendingGuard;
             entry.pendingGuard = null;
+            entry.loginStartedAt = Date.now(); // the watchdog must not count the time spent waiting for the code
             cb(code.toUpperCase());
             send(chatId, `✅ Code sent for account ${entry.account.username}.`);
             break;
@@ -1033,6 +1079,7 @@ function handleMessage(msg) {
             if (entry.pendingGuard && entry.pendingGuardMobile) {
                 const cb = entry.pendingGuard;
                 entry.pendingGuard = null;
+                entry.loginStartedAt = Date.now();
                 getTimeOffset().then(offset => cb(SteamTotp.generateAuthCode(secret, offset)));
             }
             break;
@@ -1129,14 +1176,17 @@ bot.on('message', msg => {
 
 // ---------- Active session check ----------
 // steam-user doesn't detect a "half-dead" TCP connection (e.g. the Pi's Wi-Fi silently drops).
-// We make a light request to Steam; any answer (even an error) proves the session is alive.
+// We make two light requests to Steam; any answer to either (even an error) proves the session
+// is alive. Two, so that Steam dropping one of them doesn't make healthy sessions reconnect.
 async function probe(entry) {
     if (!entry.connected || entry.probing || shuttingDown) return;
     entry.probing = true;
     const client = entry.client;
     try {
         const alive = await Promise.race([
-            client.getPlayerCount(730).then(() => true, err => !!err && err.eresult !== undefined),
+            Promise.any([client.getPlayerCount(730), client.getProductChanges(0)].map(request =>
+                request.then(() => true, err => { if (err && err.eresult !== undefined) return true; throw err; })
+            )).catch(() => false),
             sleep(PROBE_TIMEOUT).then(() => false)
         ]);
         if (client !== entry.client || !entry.connected) return;
@@ -1176,6 +1226,7 @@ setInterval(() => {
             log(`🩺 ${entry.account.username}: Steam Guard code not received, will retry later.`);
             notify(`⌛ The Steam Guard code request for ${entry.account.username} expired. ` +
                 `Retrying in ${GUARD_RETRY / 60000} min (or use /restart ${entry.account.username}).`);
+            entry.offlineAlerted = true;
             resetClient(entry, GUARD_RETRY);
             continue;
         }
@@ -1187,11 +1238,19 @@ setInterval(() => {
             resetClient(entry);
         }
     }
+    // reconnecting is silent, so without this an account could be offline for hours unnoticed
+    const offline = [...entries.values()].filter(e => !e.connected && !e.pendingGuard && !e.offlineAlerted &&
+        e.offlineSince && Date.now() - e.offlineSince >= OFFLINE_ALERT);
+    if (offline.length) {
+        for (const e of offline) e.offlineAlerted = true;
+        notify(`⚠️ Offline for more than ${Math.round(OFFLINE_ALERT / 60000)} min: ${offline.map(e => e.account.username).join(', ')}.\n` +
+            'The bot keeps trying to reconnect and will tell you when it is back.');
+    }
     if (!bot.isPolling()) {
         log('🩺 Telegram polling stopped, restarting it.');
         bot.startPolling().catch(err => log(`⚠️ startPolling: ${err.message}`));
     }
-}, 5 * 60 * 1000);
+}, WATCHDOG_INTERVAL);
 
 setInterval(() => {
     log(`📊 RAM ${Math.round(process.memoryUsage().rss / 1048576)} MB, uptime ${Math.round(process.uptime() / 60)} min`);
