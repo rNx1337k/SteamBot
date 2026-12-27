@@ -4,6 +4,7 @@ name: CI
 # update.sh only installs versions whose checks passed.
 on:
   push:
+    branches: ["**"]  # not tags: a release tag would test the same commit again and hold back updates
   pull_request:
 
 jobs:
