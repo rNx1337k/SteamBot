@@ -3,6 +3,15 @@
 All notable changes to SteamBot are listed here.
 The project follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
+## [1.2.1] - 2026-12-27
+
+### Fixed
+- Version 1.2.0 could not be installed on the Raspberry Pi: its npm (9.2) refused one of the library replacements, so the update rolled back. That replacement was removed. It was for `request`, an old library that is installed but never loaded by the bot. `npm audit` now reports 7 moderate problems, all from that library, and none high or critical.
+
+### Testing
+- CI installs the libraries with the same npm version as the Raspberry Pi.
+- Release tags no longer test the same commit again, which made `/update` wait.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
@@ -78,6 +87,7 @@ First public release. Fully working and in daily use; version 1.0.0 will follow 
 ### Testing
 - CI on every change: syntax check, ShellCheck, a startup test and a test of every Telegram command against a fake Steam and Telegram.
 
+[1.2.1]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.2.1
 [1.2.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.2.0
 [1.1.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.1.0
 [1.0.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.0.0
