@@ -221,6 +221,7 @@ Every 6 hours (or when you send `/update`) the Pi checks GitHub for a new versio
 
 - 🧪 **Tested first:** every change runs through [CI](../../actions) (syntax, ShellCheck, a startup test and a test of every Telegram command). The Pi only installs versions that passed.
 - ↩️ **Rollback:** if the new code still fails on the Pi, it goes back to the previous version automatically.
+
 You get a Telegram message: **🆕 Bot updated to: ...**
 
 ---
@@ -247,6 +248,7 @@ systemctl list-timers steambot-update     # next automatic update
 | `steambot.service` | systemd service (starts with the Pi) |
 | `.github/workflows/ci.yml` | Tests every change before the Pi installs it |
 | `test/commands.test.js` | Tests every Telegram command against a fake Steam and Telegram |
+| `test/reliability.test.js` | Tests what happens when Telegram or Steam fail |
 | `.env` 🔒 | Telegram token and authorized users |
 | `accounts.json` 🔒 | Steam accounts and games |
 | `data/` 🔒 | Saved sessions |

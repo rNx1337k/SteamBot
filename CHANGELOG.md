@@ -3,6 +3,25 @@
 All notable changes to SteamBot are listed here.
 The project follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
+## [1.2.0] - 2026-12-27
+
+### Added
+- A Telegram message when an account has been offline for more than 30 minutes, and another when it is back. Reconnecting is silent, so an account could stay offline for hours unnoticed.
+- A warning on Telegram when `accounts.json` cannot be saved (for example, a full SD card). Before, the bot answered as if the change had been saved.
+
+### Fixed
+- Telegram messages are sent again when the network or Telegram fails. Right after a reboot the Wi-Fi is often not up yet, and the messages were lost.
+- The session check asks Steam two different questions instead of one, so healthy accounts are not reconnected when Steam stops answering one of them.
+- A Steam Guard code sent more than 10 minutes after the request could be thrown away by the watchdog during the login.
+
+### Security
+- Updated the libraries used by the Steam and Telegram packages: `npm audit` went from 18 known vulnerabilities (3 critical) to 0.
+- People who are not authorized get at most one answer per hour, so they cannot use up the bot's Telegram message limit.
+
+### Testing
+- Updates check that the libraries load before restarting the bot, and roll back if they do not.
+- New tests for failures: Telegram unreachable, Steam silent, accounts offline. They use the real Telegram library against a local fake server.
+
 ## [1.1.0] - 2026-12-19
 
 ### Added
@@ -59,6 +78,7 @@ First public release. Fully working and in daily use; version 1.0.0 will follow 
 ### Testing
 - CI on every change: syntax check, ShellCheck, a startup test and a test of every Telegram command against a fake Steam and Telegram.
 
+[1.2.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.2.0
 [1.1.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.1.0
 [1.0.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.0.0
 [0.9.1]: https://github.com/rNx1337k/SteamBot/releases/tag/v0.9.1
