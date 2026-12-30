@@ -1,161 +1,196 @@
 'use strict';
-// Checks what the bot does when things go wrong: Telegram unreachable, Steam silent, accounts offline.
-// Uses the real Telegram library against a local fake server, and a fake Steam. Run with: npm test
+// What the bot does when things go wrong: Telegram unreachable, Steam silent, no internet, full SD card.
+const test = require('node:test');
+const assert = require('node:assert');
 const fs = require('fs');
-const os = require('os');
-const path = require('path');
-const http = require('http');
-const Module = require('module');
-const { EventEmitter } = require('events');
+const { createSandbox, waitFor, sleep } = require('./helpers/sandbox');
+const { E } = require('./helpers/fake-steam');
 
-const REPO = path.join(__dirname, '..');
-const RealSteamUser = require(path.join(REPO, 'node_modules', 'steam-user'));
-const RealTelegramBot = require(path.join(REPO, 'node_modules', 'node-telegram-bot-api'));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+const count = (sb, text) => sb.telegram.texts().filter(t => t.includes(text)).length;
+const sends = sb => sb.telegram.calls.filter(c => c.method === 'sendMessage').length;
 
-// ---------- fake Telegram server ----------
-const delivered = [];    // texts Telegram accepted
-const failures = [];     // what to answer to the next messages: an HTTP status, or 'drop'
-let attempts = 0;
-const updates = [];
-const server = http.createServer((req, res) => {
-    let body = '';
-    req.on('data', d => { body += d; }).on('end', () => {
-        const method = req.url.split('/').pop().split('?')[0];
-        const answer = (status, data) => {
-            res.writeHead(status, { 'content-type': 'application/json' });
-            res.end(JSON.stringify(data));
-        };
-        if (method === 'getUpdates') return setTimeout(() => answer(200, { ok: true, result: updates.splice(0) }), 20);
-        if (method === 'sendMessage') {
-            attempts++;
-            const failure = failures.shift();
-            if (failure === 'drop') return req.socket.destroy();
-            if (failure) return answer(failure, { ok: false, error_code: failure, description: 'test', parameters: { retry_after: 0 } });
-            delivered.push(new URLSearchParams(body).get('text'));
-        }
-        answer(200, { ok: true, result: true });
+async function open(t, options) {
+    const sb = await createSandbox(options);
+    t.after(() => sb.close());
+    return sb;
+}
+
+test('Telegram failures', async t => {
+    const sb = await open(t);
+    await sb.online('acc1');
+    await sb.cmd('/status', { until: 'acc1: 🟢 online' });
+    await sleep(300);
+
+    await t.test('a message is sent again after network, server and rate limit errors', async () => {
+        sb.telegram.clear();
+        sb.telegram.fail('drop', 502, 429);
+        await sb.cmd('/status', { until: 'acc1: 🟢 online' });
+        await sleep(300);
+        assert.strictEqual(sends(sb), 4);
+        assert.strictEqual(count(sb, 'acc1: 🟢 online'), 1);
+    });
+    await t.test('a message is not sent again when the chat blocked the bot', async () => {
+        sb.telegram.clear();
+        sb.telegram.fail(403);
+        assert.strictEqual(await sb.cmd('/status', { silence: 500 }), '');
+        assert.strictEqual(sends(sb), 1);
+    });
+    await t.test('commands work again after Telegram was unreachable', async () => {
+        sb.telegram.down = true;
+        await sleep(400);
+        sb.telegram.down = false;
+        await sb.cmd('/status', { until: 'acc1: 🟢 online' });
+        const { polling, failures } = sb.ctx.telegram.status();
+        assert.strictEqual(polling, true);
+        assert.strictEqual(typeof failures, 'number');
+    });
+    await t.test('polling that stopped is started again by the watchdog', async t2 => {
+        const other = await open(t2, { timers: { watchdogInterval: 100 } });
+        await other.online('acc1');
+        other.telegram.down = true;
+        await sleep(500);
+        other.telegram.down = false;
+        await other.cmd('/status', { until: 'acc1: 🟢 online' });
     });
 });
 
-// ---------- fake Steam ----------
-let steam;
-class FakeSteamUser extends EventEmitter {
-    constructor(options) { super(); this.options = options; this.created = FakeSteamUser.count++; steam = this; }
-    logOn() {
-        setImmediate(() => { this.steamID = '76500000000000001'; this.emit('refreshToken', 'aaaa.bbbb.cccc'); this.emit('loggedOn'); });
-    }
-    gamesPlayed() {}
-    setPersona() {}
-    logOff() {}
-    getUserOwnedApps() { return Promise.resolve({ apps: [] }); }
-    getPlayerCount() { return FakeSteamUser.players(); }
-    getProductChanges() { return FakeSteamUser.changes(); }
-    _resetExponentialBackoff() {}
-    _disconnect() {}
-}
-FakeSteamUser.count = 0;
-FakeSteamUser.EResult = RealSteamUser.EResult;
-FakeSteamUser.EPersonaState = RealSteamUser.EPersonaState;
-const ok = () => Promise.resolve({});
-const silent = () => Promise.reject(new Error('Request timed out'));
-FakeSteamUser.players = ok;
-FakeSteamUser.changes = ok;
+test('long messages are split and reach the owner complete', async t => {
+    const sb = await open(t, {
+        accounts: Array.from({ length: 6 }, (_, i) => ({ username: `acc${i + 1}`, password: 'pw', games: Array.from({ length: 32 }, (_, n) => 100000 + i * 100 + n) }))
+    });
+    const names = [1, 2, 3, 4, 5, 6].map(i => `acc${i}`);
+    await sb.online(...names);
+    await sb.cmd('/fillgames all', { until: 'acc6: ' });
+    const out = await sb.cmd('/hours', { quiet: 300 });
+    for (let i = 0; i < 6; i++) for (const n of [0, 31]) assert.ok(out.includes(String(100000 + i * 100 + n)), `game ${n} of acc${i + 1} is missing`);
+    assert.deepStrictEqual(sb.telegram.problems, []);
+});
 
-const realLoad = Module._load;
-Module._load = function (request, ...rest) {
-    if (request === 'steam-user') return FakeSteamUser;
-    if (request === 'node-telegram-bot-api') {
-        return class extends RealTelegramBot {
-            constructor(token, options) {
-                super(token, { ...options, polling: { interval: 50, params: { timeout: 0 } }, baseApiUrl: `http://127.0.0.1:${server.address().port}` });
-            }
-        };
-    }
-    return realLoad.call(this, request, ...rest);
-};
+test('session checks', async t => {
+    const sb = await open(t, { timers: { probeInterval: 100, probeTimeout: 100, watchdogInterval: 100 } });
+    await sb.online('acc1');
+    const proto = sb.steam.SteamUser.prototype;
+    const { getPlayerCount, getProductChanges } = proto;
+    const silent = () => Promise.reject(new Error('Request timed out'));
+    t.after(() => Object.assign(proto, { getPlayerCount, getProductChanges }));
 
-// ---------- sandbox: the same bot.js with short timers ----------
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steambot-test-'));
-let source = fs.readFileSync(path.join(REPO, 'bot.js'), 'utf8');
-for (const [name, value] of [
-    ['PROBE_INTERVAL', '200'], ['WATCHDOG_INTERVAL', '200'], ['OFFLINE_ALERT', '1000'], ['SEND_RETRIES', '[100, 100, 100]']
-]) {
-    const line = new RegExp(`^const ${name} = [^;]+;`, 'm');
-    if (!line.test(source)) throw new Error(`${name} not found in bot.js`);
-    source = source.replace(line, `const ${name} = ${value};`);
-}
-fs.writeFileSync(path.join(dir, 'bot.js'), source);
-fs.writeFileSync(path.join(dir, '.env'), 'TELEGRAM_TOKEN=123456:TEST\nAUTHORIZED_USERS=1\n');
-fs.writeFileSync(path.join(dir, 'accounts.json'), JSON.stringify({ accounts: [{ username: 'acc1', password: 'pw', games: [730] }] }));
-process.env.NODE_PATH = path.join(REPO, 'node_modules');
-Module._initPaths();
+    await t.test('the session is kept while Steam answers one of the two checks', async () => {
+        const client = sb.steam.client('acc1');
+        proto.getPlayerCount = silent;
+        await sleep(900);
+        assert.strictEqual(sb.steam.client('acc1'), client);
+    });
+    await t.test('an error answer from Steam also proves that the session is alive', async () => {
+        const client = sb.steam.client('acc1');
+        proto.getProductChanges = () => Promise.reject(Object.assign(new Error('Busy'), { eresult: E.Busy }));
+        await sleep(900);
+        assert.strictEqual(sb.steam.client('acc1'), client);
+    });
+    await t.test('the session is recreated when Steam answers neither', async () => {
+        const client = sb.steam.client('acc1');
+        proto.getProductChanges = silent;
+        await waitFor(() => sb.steam.client('acc1') !== client, 'the reset');
+        Object.assign(proto, { getPlayerCount, getProductChanges });
+        await waitFor(() => sb.steam.client('acc1'), 'the new session', 12000);
+        await waitFor(() => sb.steam.playing('acc1').includes(730), 'the games in the new session');
+        assert.deepStrictEqual(sb.steam.problems, []);
+    });
+});
 
-let failed = 0;
-function check(name, condition) {
-    console.log(`${condition ? '✓' : '✗'} ${name}`);
-    if (!condition) { failed++; console.log(`   delivered: ${JSON.stringify(delivered)}, attempts: ${attempts}`); }
-}
-const errors = [];
-process.on('uncaughtException', e => errors.push(e));
-process.on('unhandledRejection', e => errors.push(e));
+test('offline alerts', async t => {
+    const sb = await open(t, { timers: { watchdogInterval: 50, offlineAlert: 700 } });
+    await sb.online('acc1');
+    await sleep(200);
+    const acc = sb.steam.account('acc1');
 
-let updateId = 1;
-async function cmd(text, wait = 600) {
-    delivered.length = 0;
-    attempts = 0;
-    updates.push({ update_id: updateId, message: { message_id: updateId++, text, chat: { id: 1 }, from: { id: 1 } } });
-    await sleep(wait);
-}
-const got = text => delivered.filter(t => t.includes(text)).length;
+    await t.test('a short disconnection is silent', async () => {
+        sb.telegram.clear();
+        sb.steam.drop('acc1');
+        await sb.online('acc1');
+        await sleep(200);
+        assert.deepStrictEqual(sb.telegram.texts(), []);
+    });
+    await t.test('the clock jumping forward is not an outage', async () => {
+        // a Pi has no clock battery: it boots with an old date and corrects it when the internet is up
+        const realNow = Date.now;
+        try {
+            acc.silent = true;
+            sb.steam.drop('acc1');
+            Date.now = () => realNow() + 24 * 60 * 60 * 1000;
+            await sleep(200);
+            assert.strictEqual(count(sb, 'Offline for more than'), 0);
+        } finally {
+            Date.now = realNow;
+            acc.silent = false;
+        }
+        await sb.online('acc1');
+        await sleep(200);
+        assert.deepStrictEqual(sb.telegram.texts(), []);
+    });
+    await t.test('a long one is reported once, and so is the return', async () => {
+        acc.silent = true;
+        sb.steam.drop('acc1');
+        await sleep(300);
+        assert.strictEqual(count(sb, 'Offline for more than'), 0, 'reported too soon');
+        await waitFor(() => count(sb, 'Offline for more than') === 1, 'offline alert');
+        assert.strictEqual(count(sb, 'acc1'), 1);
+        await sleep(300);
+        assert.strictEqual(count(sb, 'Offline for more than'), 1);
+        acc.silent = false;
+        await waitFor(() => count(sb, '✅ acc1 is back online') === 1, 'back online message', 15000);
+    });
+});
 
-server.listen(0, '127.0.0.1', async () => {
-    require(path.join(dir, 'bot.js'));
-    await sleep(1000);
+test('network loss and recovery', async t => {
+    const names = ['acc1', 'acc2', 'acc3'];
+    const sb = await open(t, { accounts: names.map(username => ({ username, password: 'pw', games: [730] })) });
+    await sb.online(...names);
+    sb.steam.setOnline(false);
+    sb.telegram.down = true;
+    assert.ok(names.every(n => !sb.steam.client(n)));
+    await sleep(500);
+    sb.steam.setOnline(true);
+    sb.telegram.down = false;
+    await sb.online(...names);
+    await waitFor(() => names.every(n => sb.steam.playing(n).includes(730)), 'the games of every account');
+    const out = await sb.cmd('/status', { until: '👥 Accounts' });
+    for (const n of names) assert.match(out, new RegExp(`${n}: 🟢 online`));
+    assert.deepStrictEqual(sb.steam.problems, [], 'an account logged in twice');
+});
 
-    await cmd('/status');
-    check('commands work through the real Telegram library', got('acc1: 🟢 online') === 1);
-    failures.push('drop', 502, 429);
-    await cmd('/status', 1200);
-    check('a message is sent again after network, server and rate limit errors', got('acc1: 🟢 online') === 1 && attempts === 4);
-    failures.push(403);
-    await cmd('/status', 800);
-    check('a message is not sent again when the chat blocked the bot', attempts === 1);
+test('playing on another device', async t => {
+    const sb = await open(t);
+    await sb.online('acc1');
+    await waitFor(() => sb.steam.playing('acc1').includes(730), 'the games');
+    sb.steam.playElsewhere('acc1', true);
+    assert.match(await sb.cmd('/status'), /acc1: ⏸️ playing elsewhere/);
+    const sent = sb.steam.client('acc1').gamesLog.length;
+    sb.steam.playElsewhere('acc1', false);
+    assert.match(await sb.cmd('/status'), /acc1: 🟢 online/);
+    await waitFor(() => sb.steam.client('acc1').gamesLog.slice(sent).some(g => g.games.includes(730)), 'the games to be sent again', 8000);
+});
 
-    let clients = FakeSteamUser.count;
-    FakeSteamUser.players = silent;
-    await sleep(1200);
-    check('the session is kept while Steam answers one of the two checks', FakeSteamUser.count === clients);
-    FakeSteamUser.changes = silent;
-    await sleep(1200);
-    check('the session is recreated when Steam answers neither', FakeSteamUser.count > clients);
-    FakeSteamUser.players = FakeSteamUser.changes = ok;
-    await cmd('/restart acc1', 800);
+test('files that cannot be written', async t => {
+    const sb = await open(t);
+    await sb.online('acc1');
+    await sleep(200);
+    // renaming a file over a folder fails, for root too
+    const block = name => { fs.rmSync(sb.file(name), { recursive: true, force: true }); fs.mkdirSync(sb.file(name)); fs.writeFileSync(sb.file(`${name}/x`), ''); };
 
-    // wait for the login that follows a reset (5 s)
-    await sleep(5500);
-    delivered.length = 0;
-    steam.emit('disconnected', 0, 'test');
-    await sleep(600);
-    check('a short disconnection is not reported', got('Offline') === 0);
-    await sleep(1400);
-    check('a long one is reported once', got('Offline for more than') === 1 && got('acc1') === 1);
-    steam.emit('loggedOn');
-    await sleep(400);
-    check('the owner is told when the account is back', got('acc1 is back online') === 1);
-    delivered.length = 0;
-    steam.emit('disconnected', 0, 'test');
-    steam.emit('loggedOn');
-    await sleep(400);
-    check('a quick reconnection stays silent', got('back online') === 0);
-
-    fs.rmSync(path.join(dir, 'accounts.json'));
-    fs.mkdirSync(path.join(dir, 'accounts.json')); // saving over a folder fails
-    await cmd('/persona acc1 away');
-    check('the owner is warned when a change cannot be saved', got('Could not save accounts.json') === 1);
-
-    if (errors.length) { failed++; console.log('✗ uncaught errors:\n' + errors.map(e => e.stack || e).join('\n')); }
-    console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
-    fs.rmSync(dir, { recursive: true, force: true });
-    process.exit(failed ? 1 : 0);
+    await t.test('the owner is warned when an account change is not saved', async () => {
+        block('accounts.json');
+        const out = await sb.cmd('/persona acc1 away', { quiet: 200 });
+        assert.match(out, /Could not save accounts\.json/);
+    });
+    await t.test('other files failing neither stop the bot nor go unnoticed', async () => {
+        const from = sb.logs().length;
+        block('boosting.json');
+        block('data/chat.json');
+        await sb.cmd('/stop acc1');
+        await sleep(700);
+        assert.match(await sb.cmd('/status'), /acc1: 🟢 online \| idling off/);
+        const log = sb.logs().slice(from);
+        assert.match(log, /boosting\.json/);
+        assert.match(log, /chat/);
+    });
 });

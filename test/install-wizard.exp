@@ -12,16 +12,22 @@ proc ask {prompt answer} {
 }
 
 spawn sudo bash install.sh
+# a wrong answer must be asked again, never saved
+ask "Bot token: "                "not a token"
 ask "Bot token: "                $env(TOKEN)
+ask "Telegram ID(s): "           "me"
 ask "Telegram ID(s): "           "1"
 ask "Add a Steam account now?"   "y"
+ask "Steam username: "           "all"
 ask "Steam username: "           "account1"
+ask "Steam password: "           ""
 ask "Steam password: "           {secret pass"1}
+ask "separated by spaces"        "730 cs2"
 ask "separated by spaces"        "730 440"
 ask "Add a Steam account now?"   "n"
 
 expect {
-    "Installed" {}
+    "Installed, and the bot is running" {}
     timeout { puts "\nTIMEOUT waiting for the install to finish"; exit 1 }
     eof     { puts "\nEOF before the install finished"; exit 1 }
 }

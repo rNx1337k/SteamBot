@@ -1,11 +1,14 @@
 name: CI
 
 # Every push is tested here before the Raspberry Pi installs it:
-# update.sh only installs versions whose checks passed.
+# update.sh waits for all the jobs below and only installs versions where every one passed.
 on:
   push:
     branches: ["**"]  # not tags: a release tag would test the same commit again and hold back updates
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
@@ -25,12 +28,23 @@ jobs:
 
       - name: Syntax check
         run: |
-          node --check bot.js
-          bash -n install.sh
-          bash -n update.sh
+          find bot.js src tools test -name '*.js' -print0 | xargs -0 -n 1 node --check
+          git ls-files -z '*.sh' | xargs -0 -n 1 bash -n
 
       - name: ShellCheck
-        run: shellcheck -S error install.sh update.sh
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -S error
+
+      - name: Known vulnerabilities (high and critical, in the libraries the bot uses)
+        run: |
+          npm audit --omit=dev --json > "$RUNNER_TEMP/audit.json" || true
+          node -e '
+            let found;
+            try { found = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).metadata.vulnerabilities; } catch {}
+            // the npm service being down must not stop a good version from reaching the Pi
+            if (!found) { console.log("::warning::npm audit did not answer"); process.exit(0); }
+            console.log(found);
+            if (found.high || found.critical) { console.log("::error::high or critical vulnerabilities, see npm audit"); process.exit(1); }
+          ' "$RUNNER_TEMP/audit.json"
 
       - name: Startup test (the bot must start and keep running)
         run: |
@@ -44,10 +58,24 @@ jobs:
           # 124 = still running when the timeout stopped it, i.e. it did not crash
           [ "$code" -eq 124 ] || { echo "::error::bot.js exited with code $code"; exit 1; }
           grep -q "Bot started" bot.log
-          ! grep -qE "uncaughtException|unhandledRejection" bot.log
+          if grep -E "uncaughtException|unhandledRejection" bot.log; then exit 1; fi
+          rm -rf .env accounts.json boosting.json data bot.log
 
-      - name: Command tests (fake Steam + fake Telegram)
+      - name: Tests (fake Steam + fake Telegram)
         run: npm test
+
+  # Debian 12 and the previous Raspberry Pi OS ship Node.js 18
+  node18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 18
+          cache: npm
+      - run: npx -y npm@9.2.0 install --omit=dev --no-audit --no-fund
+      - run: npm test
 
   # Installs the bot from scratch on a clean Debian-based machine, answering the setup wizard like a person would
   install:
@@ -58,6 +86,8 @@ jobs:
 
       - name: Run install.sh with the setup wizard
         run: |
+          # GitHub's machines come with Node.js: remove it, so the installer has to install the system's own, as on a Pi
+          for tool in node npm npx; do sudo rm -f "/usr/local/bin/$tool"; done
           sudo apt-get install -y expect >/dev/null
           TOKEN="123456789:$(head -c 40 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 35)"
           echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
@@ -66,8 +96,8 @@ jobs:
       - name: Check the result
         run: |
           set -x
-          tail -3 install.log
-          grep -q "✅ Installed" install.log
+          tail -5 install.log
+          grep -q "✅ Installed, and the bot is running" install.log
           # config files created by the wizard, private
           grep -qx "TELEGRAM_TOKEN=$TOKEN" .env
           grep -qx "AUTHORIZED_USERS=1" .env
@@ -77,20 +107,55 @@ jobs:
             if (a.length !== 1 || a[0].username !== "account1" || a[0].password !== "secret pass\"1"
                 || JSON.stringify(a[0].games) !== "[730,440]") { console.error(a); process.exit(1); }'
           # the token must never be written to the log
-          ! grep -q "$TOKEN" install.log
+          # ("if" and not "!": bash -e ignores a failed "! command" in the middle of a script)
+          if grep -q "$TOKEN" install.log; then exit 1; fi
           # services
           systemctl is-enabled steambot.service
           systemctl is-enabled steambot-update.timer
-          for i in $(seq 1 30); do systemctl is-active --quiet steambot.service && break; sleep 2; done
-          sleep 10
+          systemctl is-active steambot-update.timer
+          # this version, started by systemd with its hardening, and still running after a while
+          sleep 15
           systemctl is-active steambot.service
-          sudo journalctl -u steambot --no-pager | tail -20
-          sudo journalctl -u steambot --no-pager | grep -q "Bot started"
+          [ "$(systemctl show -p NRestarts --value steambot.service)" = 0 ]
+          sudo journalctl -u steambot --no-pager > "$RUNNER_TEMP/bot.log"
+          tail -20 "$RUNNER_TEMP/bot.log"
+          grep -qF "Bot started (v$(node -p 'require("./package.json").version'))" "$RUNNER_TEMP/bot.log"
+          if grep -qF "$TOKEN" "$RUNNER_TEMP/bot.log"; then exit 1; fi
+
+      - name: The doctor finds nothing broken and shows no secrets
+        run: |
+          node tools/doctor.js > "$RUNNER_TEMP/doctor.log" || { cat "$RUNNER_TEMP/doctor.log"; exit 1; }
+          cat "$RUNNER_TEMP/doctor.log"
+          if grep -qE "$TOKEN|account1|secret pass" "$RUNNER_TEMP/doctor.log"; then exit 1; fi
+
+      # /update runs git and npm inside the service: the hardening must leave them enough permissions
+      - name: Self-update works with the restrictions of the service
+        run: |
+          cat > "$RUNNER_TEMP/self-update.sh" <<'EOF'
+          set -e
+          git fetch --quiet origin
+          git reset --hard --quiet HEAD
+          rm -rf node_modules/dotenv
+          npm install --omit=dev --no-audit --no-fund
+          git checkout --quiet -- package-lock.json
+          node -e 'require("dotenv")'
+          EOF
+          # the same unit, running that script once instead of the bot
+          sed -e 's/^Type=.*/Type=oneshot/' -e '/^Restart/d' \
+              -e "s#^ExecStart=.*#ExecStart=/bin/bash $RUNNER_TEMP/self-update.sh#" \
+              /etc/systemd/system/steambot.service | sudo tee /etc/systemd/system/update-check.service
+          sudo systemctl daemon-reload
+          sudo systemctl start update-check.service || { sudo journalctl -u update-check --no-pager; exit 1; }
 
       - name: Run the installer again (must be safe to repeat, skips the wizard)
         run: |
           sudo bash install.sh < /dev/null
-          grep -c "✅ Installed" install.log | grep -qx 2
-          # the installer restarts the bot in the background: give it time to come back
-          for i in $(seq 1 30); do systemctl is-active --quiet steambot.service && break; sleep 2; done
+          grep -c "✅ Installed, and the bot is running" install.log | grep -qx 2
           systemctl is-active steambot.service
+
+      - name: Uninstall (keeps the accounts when nobody confirms)
+        run: |
+          sudo bash install.sh --uninstall < /dev/null
+          if systemctl is-active steambot.service; then exit 1; fi
+          [ ! -e /etc/systemd/system/steambot.service ]
+          [ -s .env ] && [ -s accounts.json ] && [ -d data ]

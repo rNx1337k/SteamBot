@@ -1,227 +1,257 @@
 'use strict';
-// Runs bot.js against a fake Steam and a fake Telegram and checks every command.
-// No network, no real accounts. Run with: npm test
-const fs = require('fs');
+// Every command of version 1 still works and answers the same way, also through the home dashboard.
+// The real application against a fake Steam and a fake Telegram: no network, no real accounts.
+const test = require('node:test');
+const assert = require('node:assert');
 const os = require('os');
-const path = require('path');
-const Module = require('module');
-const { EventEmitter } = require('events');
-const assert = require('assert');
+const { createSandbox, waitFor, sleep } = require('./helpers/sandbox');
 
-const REPO = path.join(__dirname, '..');
-const RealSteamUser = require(path.join(REPO, 'node_modules', 'steam-user'));
-
-// ---------- fakes ----------
-const sent = [];
-class FakeSteamUser extends EventEmitter {
-    constructor(options) {
-        super();
-        this.options = options || {};
-        this.games = null;
-    }
-    logOn(details) {
-        // the 'guard' account asks for an email Steam Guard code first
-        if (details && details.accountName === 'guard') {
-            setImmediate(() => this.emit('steamGuard', 'example.com', code => {
-                this.guardCode = code;
-                this.steamID = '76500000000000002';
-                this.emit('refreshToken', 'dddd.eeee.ffff');
-                this.emit('loggedOn');
-            }, false));
-            return;
-        }
-        setImmediate(() => {
-            this.steamID = '76500000000000001';
-            this.emit('refreshToken', 'aaaa.bbbb.cccc');
-            this.emit('loggedOn');
-        });
-    }
-    gamesPlayed(games) { this.games = games; }
-    setPersona(state) { this.persona = state; }
-    logOff() {}
-    getUserOwnedApps() {
-        // like Steam: unplayed free-to-play games are left out
-        return Promise.resolve({ apps: [{ appid: 730, name: 'Counter-Strike 2', playtime_forever: 120 }, { appid: 4000, name: 'Garry\'s Mod', playtime_forever: 60 }] });
-    }
-    requestFreeLicense(ids) {
-        // Steam grants only the free ones: here the first 3, once
-        const granted = this.licences ? [] : ids.slice(0, 3);
-        this.licences = (this.licences || []).concat(granted);
-        return Promise.resolve({ grantedPackageIds: [], grantedAppIds: granted });
-    }
-    getPlayerCount() { return Promise.resolve(1); }
-    getProductChanges() { return Promise.resolve({ currentChangeNumber: 1 }); }
-    _resetExponentialBackoff() {}
-    _disconnect() {}
-}
-FakeSteamUser.EResult = RealSteamUser.EResult;
-FakeSteamUser.EPersonaState = RealSteamUser.EPersonaState;
-
-class FakeTelegramBot extends EventEmitter {
-    constructor() { super(); FakeTelegramBot.instance = this; }
-    sendMessage(chatId, text) { sent.push({ chatId, text }); return Promise.resolve(); }
-    deleteMessage() { return Promise.resolve(); }
-    setMyCommands() { return Promise.resolve(); }
-    isPolling() { return true; }
-    startPolling() { return Promise.resolve(); }
-    stopPolling() { return Promise.resolve(); }
-}
-
-const realLoad = Module._load;
-Module._load = function (request, ...rest) {
-    if (request === 'steam-user') return FakeSteamUser;
-    if (request === 'node-telegram-bot-api') return FakeTelegramBot;
-    return realLoad.call(this, request, ...rest);
-};
-
-// ---------- sandbox folder with its own config ----------
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'steambot-test-'));
-fs.copyFileSync(path.join(REPO, 'bot.js'), path.join(dir, 'bot.js'));
-fs.writeFileSync(path.join(dir, '.env'), 'TELEGRAM_TOKEN=123456:TEST\nAUTHORIZED_USERS=1\n');
-fs.writeFileSync(path.join(dir, 'accounts.json'), JSON.stringify({
-    accounts: [{ username: 'acc1', password: 'pw', games: [730] }]
-}));
-process.env.NODE_PATH = path.join(REPO, 'node_modules');
-Module._initPaths();
-
-const errors = [];
-process.on('uncaughtException', e => errors.push(e));
-process.on('unhandledRejection', e => errors.push(e));
-
-const sleep = ms => new Promise(r => setTimeout(r, ms));
-os.uptime = () => 60; // pretend the Pi has just booted
-require(path.join(dir, 'bot.js'));
-
-// the handler bot.js registered for incoming Telegram messages
-const bot = { send: msg => FakeTelegramBot.instance.listeners('message')[0](msg) };
-
-let msgId = 1;
-async function cmd(text, from = 1) {
-    sent.length = 0;
-    bot.send({ message_id: msgId++, text, chat: { id: from }, from: { id: from } });
-    await sleep(150);
-    return sent.map(s => s.text).join('\n');
-}
-
-let failed = 0;
+const SECRET = Buffer.alloc(20, 1).toString('base64');
+const range = (from, n) => Array.from({ length: n }, (_, i) => from + i).join(' ');
 const FREE_IDS = '1172470 230410 236390 444090 386360 578080 1085660 238960 291550 552990 1599340 2357570 1203220 1665460 304050 1240440 2073850 1938090 1407200 2139460 1286830 813820 1449850 1097150 2507950 438100 1222670';
-async function check(name, text, expected, from) {
-    const out = await cmd(text, from);
-    const ok = expected instanceof RegExp ? expected.test(out) : out.includes(expected);
-    console.log(`${ok ? '✓' : '✗'} ${name}`);
-    if (!ok) { failed++; console.log(`   sent: ${JSON.stringify(text)}\n   got:  ${JSON.stringify(out)}`); }
-}
 
-(async () => {
-    await sleep(500); // let the account log in
-    const bootMsg = sent.some(s => s.chatId === 1 && s.text.includes('The Pi restarted'));
-    console.log(`${bootMsg ? '✓' : '✗'} owner is told when the Pi has just booted`);
-    if (!bootMsg) failed++;
+test('commands', async t => {
+    os.uptime = () => 60; // pretend the Pi has just booted
+    const sb = await createSandbox({ steam: { guard: { guard: 'email', code: 'AB12C' }, phone: { guard: 'mobile', secret: SECRET } } });
+    t.after(() => sb.close());
+    const { telegram: tg, steam } = sb;
 
-    const accounts = () => JSON.parse(fs.readFileSync(path.join(dir, 'accounts.json'), 'utf8')).accounts;
+    /** Sends a command and checks the reply: text it must contain, or a regular expression. */
+    const check = (name, text, expected, options = {}) => t.test(name, async () => {
+        const out = await sb.cmd(text, options);
+        if (expected instanceof RegExp) assert.match(out, expected);
+        else assert.ok(out.includes(expected), `sent ${JSON.stringify(text)}, expected ${JSON.stringify(expected)}, got ${JSON.stringify(out)}`);
+    });
 
-    await check('unauthorized user is refused', '/status', 'not allowed', 2);
-    await check('unauthorized user is not answered again right away', '/status', /^$/, 2);
-    await check('/status shows the account online with a session', '/status', /acc1: 🟢 online \| idling on .*🔑/);
-    await check('/status shows the version', '/status', /Status \(v\d+\.\d+\.\d+\)/);
-    await check('/help lists commands', '/help', 'Available commands');
-    await check('/listgames shows game names', '/listgames', 'Counter-Strike 2 (730)');
-    await check('/addgame adds', '/addgame acc1 440', '440 added to acc1');
-    assert.deepStrictEqual(accounts()[0].games, [730, 440]);
-    await check('/addgame duplicate is skipped', '/addgame acc1 440', 'already added');
-    await check('/addgame with a bad id is refused', '/addgame acc1 abc', 'Invalid command');
-    await check('/removegame removes', '/removegame acc1 440', '440 removed from acc1');
-    await check('/removegame unknown id is skipped', '/removegame acc1 999', 'not in list');
-    await check('/hours shows hours', '/hours', 'Counter-Strike 2 (730): 2.0 h');
-    await check('/fillgames needs an account', '/fillgames', 'Use: /fillgames');
-    await check('/fillgames fills owned and free games', '/fillgames acc1', /acc1: ✅ \+4 games \(5\/32\)[\s\S]*Free games added to the library: 3/);
-    await check('/fillgames adds free games the account already holds', '/fillgames acc1', '+26 games (31/32)');
-    await check('/fillgames again adds nothing', '/fillgames acc1', 'no new games');
-    await cmd('/removegame acc1 4000');
-    await check('/fillgames after removing adds it back', '/fillgames acc1', '+1 games');
-    await check('/hours shows unplayed free games as 0 h', '/hours acc1', 'Team Fortress 2 (440): 0.0 h');
-    await check('/hours does not call free games missing', '/hours acc1', /^(?![\s\S]*Team Fortress 2 \(440\): ⚠️)/);
-    await cmd('/removegame acc1 4000 440 570 ' + FREE_IDS);
-    await check('/stop', '/stop acc1', 'Idling stopped');
-    await check('/start all', '/start all', 'Idling started');
-    await check('/title sets a title', '/title acc1 Hello world', 'Title "Hello world" applied');
-    await check('/title off', '/title acc1 off', 'Title removed');
-    await cmd('/addgame acc1 ' + Array.from({ length: 31 }, (_, i) => 1000 + i).join(' '));
-    await check('/title warns when 32 games are set', '/title acc1 Hi', 'already had 32 games');
-    await cmd('/title acc1 off');
-    await cmd('/removegame acc1 ' + Array.from({ length: 31 }, (_, i) => 1000 + i).join(' '));
-    await check('/persona valid', '/persona acc1 away', 'Status away applied');
-    await check('/persona invalid', '/persona acc1 bogus', 'Use: /persona');
-    await check('/kick toggles', '/kick acc1', 'kick other sessions ON');
-    await check('/kick toggles back', '/kick acc1', 'kick other sessions OFF');
-    await check('/code without a pending request', '/code acc1 ABCDE', 'No pending code');
-    await check('/secret invalid', '/secret acc1 nope', 'Invalid shared secret');
-    await check('/secret valid', '/secret acc1 ' + Buffer.alloc(20, 1).toString('base64'), 'Shared secret saved');
-    await check('/secret off', '/secret acc1 off', 'Shared secret removed');
-    await check('/mod antiban on', '/mod antiban', 'Anti-ban mode enabled');
-    await check('/mod antiban off', '/mod antiban', 'Anti-ban mode disabled');
-    await check('/antiban on', '/antiban', 'Anti-ban mode enabled');
-    await check('/antiban off', '/antiban', 'Anti-ban mode disabled');
+    await t.test('the owner is told when the Pi has just booted and what is idling', async () => {
+        await waitFor(() => tg.texts().some(x => /^🔌 The Pi restarted\. Bot back online \(v\d+\.\d+\.\d+\) with 1 account\(s\)\./.test(x)), 'boot message');
+        await waitFor(() => tg.texts().some(x => x === '🔑 Session for acc1 saved. Restarts will no longer ask for Steam Guard.'), 'session message');
+        await waitFor(() => tg.texts().some(x => x === '🎮 acc1 is idling: Counter-Strike 2 (730)'), 'idling message');
+        assert.deepStrictEqual(steam.playing('acc1'), [730]);
+    });
+    await t.test('the command menu is valid', async () => {
+        const menu = await waitFor(() => tg.commands, 'setMyCommands');
+        assert.ok(menu.length > 5 && menu.length <= 20, `${menu.length} entries`);
+        for (const c of menu) {
+            assert.match(c.command, /^[a-z0-9_]{1,32}$/);
+            assert.ok(c.description.length >= 1 && c.description.length <= 256, c.command);
+        }
+    });
+
+    await check('/status keeps the layout of version 1', '/status',
+        /^🚀 Status \(v\d+\.\d+\.\d+\):\nAnti-ban: off\nRAM: \d+ MB \| Uptime: [\d.]+ h\n\n👥 Accounts:\nacc1: 🟢 online \| idling on \| ✔ 0 min ago \| 🔑(\n|$)/);
+    await check('commands may carry the name of the bot', '/status@test_bot', 'acc1: 🟢 online');
+    await check('commands work in capitals', '/STATUS', 'acc1: 🟢 online');
+    await t.test('/help lists every command', async () => {
+        const out = await sb.cmd('/help');
+        for (const c of ['start', 'stop', 'restart', 'addaccount', 'removeaccount', 'addgame', 'removegame', 'fillgames', 'listgames', 'hours', 'status',
+            'code', 'secret', 'persona', 'title', 'kick', 'antiban', 'update', 'help']) assert.ok(out.includes(`/${c}`), `/${c} is missing from /help`);
+        assert.ok(out.includes('vailable commands'));
+    });
+    await check('/listgames shows game names', '/listgames', /^📋 Games:\n👤 acc1:\n🎮 Counter-Strike 2 \(730\)(\n|$)/);
+    await check('/addgame adds', '/addgame acc1 440', '✅ 440 added to acc1.');
+    await t.test('/addgame saves the games and sends them to Steam', async () => {
+        assert.deepStrictEqual(sb.accounts()[0].games, [730, 440]);
+        await waitFor(() => steam.playing('acc1').includes(440), 'the new game on Steam');
+    });
+    await check('/addgame accepts commas and any capitals', '/addgame ACC1 4000,570', /✅ 4000, 570 added to acc1\./);
+    await check('/removegame accepts commas', '/removegame acc1 4000,570', /✅ 4000, 570 removed from acc1\./);
+    await check('/addgame duplicate is skipped', '/addgame acc1 440', '440 (already added)');
+    await check('/addgame with a bad id is refused', '/addgame acc1 abc', 'Invalid command. Use: /addgame <username> <game_id> [game_id...]');
+    await check('/addgame with a negative id is refused', '/addgame acc1 -5', 'Invalid command');
+    await check('/addgame unknown account', '/addgame nobody 730', 'Account not found');
+    await check('/removegame removes', '/removegame acc1 440', '✅ 440 removed from acc1.');
+    await check('/removegame unknown id is skipped', '/removegame acc1 999', '999 (not in list)');
+    await check('/hours shows hours', '/hours', /^⏱️ Hours:\n\n👤 acc1:\n• Counter-Strike 2 \(730\): 2\.0 h(\n|$)/);
+    await check('/hours all', '/hours all', '• Counter-Strike 2 (730): 2.0 h');
+    await check('/hours unknown account', '/hours nobody', '❌ Use: /hours [username|all]');
+    await t.test('/hours marks games that are not in the library', async () => {
+        await sb.cmd('/addgame acc1 99999');
+        assert.match(await sb.cmd('/hours acc1'), /• 99999: ⚠️ not in library \(hours don't count\)/);
+        await sb.cmd('/removegame acc1 99999');
+    });
+    await check('/fillgames needs an account', '/fillgames', '❌ Use: /fillgames <username|all>');
+    await check('/fillgames fills owned and free games', '/fillgames acc1', /👤 acc1: ✅ \+4 games \(5\/32\)[\s\S]*🎁 Free games added to the library: 3/, { until: '👤' });
+    await check('/fillgames leaves out free games without a licence', '/fillgames acc1', 'acc1: no new games (5/32)', { until: '👤' });
+    await t.test('/fillgames adds free games the account already holds', async () => {
+        steam.account('acc1').held = `440 570 ${FREE_IDS}`.split(' ').map(Number);
+        steam.client('acc1')._sendLicences();
+        const out = await sb.cmd('/fillgames acc1', { until: '👤' });
+        assert.ok(out.includes('+26 games (31/32)'), out);
+    });
+    await check('/fillgames again adds nothing', '/fillgames acc1', 'no new games', { until: '👤' });
+    await t.test('/fillgames after removing adds the game back', async () => {
+        await sb.cmd('/removegame acc1 4000');
+        assert.match(await sb.cmd('/fillgames acc1', { until: '👤' }), /\+1 games/);
+    });
+    await check('/hours shows unplayed free games as 0 h', '/hours acc1', /Team Fortress 2 \(440\): 0\.0 h/);
+    await t.test('removing many games at once', async () => {
+        await sb.cmd(`/removegame acc1 4000 440 570 ${FREE_IDS}`);
+        assert.deepStrictEqual(sb.accounts()[0].games, [730]);
+    });
+
+    await t.test('/stop stops the games on Steam and is remembered', async () => {
+        assert.match(await sb.cmd('/stop acc1'), /🛑 Idling stopped for acc1\./);
+        await waitFor(() => steam.playing('acc1').length === 0, 'no games on Steam');
+        assert.strictEqual(sb.json('boosting.json').accounts.acc1, false);
+        assert.match(await sb.cmd('/status'), /acc1: 🟢 online \| idling off/);
+    });
+    await t.test('/start starts them again', async () => {
+        assert.match(await sb.cmd('/start all'), /🚀 Idling started for all\./);
+        await waitFor(() => steam.playing('acc1').includes(730), 'the game on Steam');
+        assert.strictEqual(sb.json('boosting.json').accounts.acc1, true);
+    });
+    await check('/start with the Portuguese word for all', '/start todas', 'Idling started');
+    await t.test('/title sets a title, first in the list', async () => {
+        assert.match(await sb.cmd('/title acc1 Hello world'), /✅ Title "Hello world" applied\./);
+        await waitFor(() => steam.playing('acc1')[0] === 'Hello world', 'the title on Steam');
+        assert.strictEqual(sb.accounts()[0].customTitle, 'Hello world');
+    });
+    await t.test('/title off removes it', async () => {
+        assert.match(await sb.cmd('/title acc1 off'), /✅ Title removed\./);
+        assert.ok(!('customTitle' in sb.accounts()[0]));
+    });
+    await check('/title without a text', '/title acc1', '❌ Use: /title <username|all> <text|off>');
+    await t.test('/title warns when all 32 slots are in use, and Steam never gets more than 32', async () => {
+        await sb.cmd(`/addgame acc1 ${range(1000, 31)}`);
+        const out = await sb.cmd('/title acc1 Hi');
+        assert.match(out, /32/);
+        assert.match(out, /⚠️/);
+        assert.ok(steam.playing('acc1').length <= 32);
+        await sb.cmd('/title acc1 off');
+        await sb.cmd(`/removegame acc1 ${range(1000, 31)}`);
+        assert.deepStrictEqual(sb.accounts()[0].games, [730]);
+    });
+    await t.test('/persona', async () => {
+        assert.match(await sb.cmd('/persona acc1 away'), /✅ Status away applied to 1 account\(s\)\./);
+        assert.strictEqual(steam.client('acc1').persona, steam.SteamUser.EPersonaState.Away);
+        assert.strictEqual(sb.accounts()[0].persona, 'away');
+    });
+    await check('/persona invalid', '/persona acc1 bogus', '❌ Use: /persona <username|all> <online|away|busy|snooze|invisible|offline>');
+    await check('/kick toggles', '/kick acc1', 'acc1: kick other sessions ON');
+    await check('/kick toggles back', '/kick acc1', 'acc1: kick other sessions OFF');
     await check('/kickothers alias', '/kickothers acc1', 'kick other sessions ON');
     await check('/kickothers alias back', '/kickothers acc1', 'kick other sessions OFF');
-    await check('/addaccount', '/addaccount acc2 pw2', 'Account acc2 added');
-    await sleep(1500);
-    await check('new account logs in', '/status', /acc2: 🟢 online/);
+    await check('/code without a pending request', '/code acc1 ABCDE', 'No pending code for acc1');
+    await check('/code unknown account', '/code nobody ABCDE', '❌ Use: /code <username> <code>');
+    await check('/secret invalid', '/secret acc1 nope', 'Invalid shared secret');
+    await t.test('/secret saves and /secret off removes', async () => {
+        assert.match(await sb.cmd(`/secret acc1 ${SECRET}`), /✅ Shared secret saved for acc1\. Steam Guard codes are now automatic\./);
+        assert.ok(tg.deleted.some(d => d.id === sb.lastCommandId), 'the message with the secret was not deleted');
+        assert.strictEqual(sb.accounts()[0].sharedSecret, SECRET);
+        assert.match(await sb.cmd('/status'), /acc1: .*🔑 \| 2FA auto/);
+        assert.match(await sb.cmd('/secret acc1 off'), /✅ Shared secret removed from acc1\./);
+        assert.ok(!('sharedSecret' in sb.accounts()[0]));
+    });
+    await t.test('/antiban and /mod antiban toggle the rotation', async () => {
+        for (const text of ['/mod antiban', '/antiban']) {
+            assert.match(await sb.cmd(text), /Anti-ban mode enabled/);
+            assert.strictEqual(sb.json('boosting.json').antiBanMode, true);
+            assert.match(await sb.cmd('/status'), /\nAnti-ban: on\n/);
+            assert.match(await sb.cmd(text), /Anti-ban mode disabled/);
+            assert.strictEqual(sb.json('boosting.json').antiBanMode, false);
+        }
+    });
+    await check('/mod without antiban', '/mod', '❌ Use: /antiban');
+
+    await t.test('/addaccount deletes the message and logs in', async () => {
+        assert.match(await sb.cmd('/addaccount acc2 pw-acc2'), /✅ Account acc2 added, logging in\.\.\./);
+        assert.ok(tg.deleted.some(d => d.id === sb.lastCommandId), 'the message with the password was not deleted');
+        await sb.online('acc2');
+        assert.match(await sb.cmd('/status'), /acc2: 🟢 online/);
+        assert.deepStrictEqual(sb.accounts()[1], { username: 'acc2', password: 'pw-acc2', games: [] });
+    });
+    await check('/listgames with an empty account', '/listgames', /👤 acc2:\nNo games/);
+    await check('/hours with an empty account', '/hours acc2', '👤 acc2: no games');
+    await check('/addaccount without a password', '/addaccount acc3', '❌ Use: /addaccount <username> <password> [shared_secret]');
     await check('/addaccount duplicate', '/addaccount ACC2 x', 'already exists');
     await check('/addaccount reserved name', '/addaccount all x', 'reserved');
-    await check('/removeaccount asks to confirm', '/removeaccount acc2', 'To confirm');
-    await check('/removeaccount confirm', '/removeaccount acc2 confirm', 'Account acc2 removed');
-    assert.deepStrictEqual(accounts().map(a => a.username), ['acc1']);
-    await check('/restart', '/restart acc1', 'Restarting login for 1 account');
-    await check('Steam Guard request reaches Telegram', '/addaccount guard pw', /Account guard added/);
-    await sleep(1500);
-    await check('/status shows the pending code', '/status', /guard: 🔐 waiting for code/);
-    await check('/code with a bad code is refused', '/code guard !!', 'Invalid code');
-    await check('/code sends the code', '/code guard ab12c', 'Code sent for account guard');
-    await sleep(300);
-    await check('guarded account logs in after /code', '/status', /guard: 🟢 online .*🔑/);
-    await check('/removeaccount guard', '/removeaccount guard confirm', 'Account guard removed');
-    await check('unknown command', '/bogus', 'Unknown command');
-    await check('unknown account', '/stop nobody', 'Account not found');
-    // commands from the home dashboard (data/inbox) and the local chat log
-    async function local(text) {
-        sent.length = 0;
-        fs.writeFileSync(path.join(dir, 'data', 'inbox', `${Date.now()}.json`), JSON.stringify({ text }));
-        await sleep(2600);
-        return sent.map(s => s.text).join('\n');
-    }
-    let out = await local('/listgames');
-    console.log(`${out.includes('Counter-Strike 2 (730)') ? '✓' : '✗'} local command is answered`);
-    if (!out.includes('Counter-Strike 2 (730)')) failed++;
-    out = await local('/addaccount x secretpw');
-    console.log(`${out.includes('only works from Telegram') ? '✓' : '✗'} local command with a password is refused`);
-    if (!out.includes('only works from Telegram')) failed++;
-    await cmd('/secret acc1 ' + Buffer.alloc(20, 1).toString('base64'));
-    await cmd('/secret acc1 off');
-    await sleep(700);
-    const chat = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'chat.json'), 'utf8')).messages;
-    const raw = JSON.stringify(chat);
-    const okChat = chat.some(m => m.from === 'me' && m.via === 'local' && m.text === '/listgames') &&
-        chat.some(m => m.from === 'bot' && m.text.includes('Counter-Strike 2 (730)')) &&
-        !raw.includes('secretpw') && !raw.includes(Buffer.alloc(20, 1).toString('base64')) && chat.length <= 40;
-    console.log(`${okChat ? '✓' : '✗'} chat log keeps the conversation without secrets`);
-    if (!okChat) { failed++; console.log('   ' + raw.slice(-600)); }
+    await check('/addaccount with a bad secret', '/addaccount acc3 x badsecret', 'Invalid shared secret');
+    await check('/removeaccount asks to confirm', '/removeaccount acc2', 'To confirm: /removeaccount acc2 confirm');
+    await t.test('/removeaccount confirm removes everything', async () => {
+        assert.match(await sb.cmd('/removeaccount acc2 confirm'), /🗑️ Account acc2 removed\./);
+        assert.deepStrictEqual(sb.accounts().map(a => a.username), ['acc1']);
+        assert.ok(!('acc2' in sb.json('boosting.json').accounts));
+        assert.throws(() => sb.read('data/tokens/acc2.token'));
+        assert.strictEqual(steam.client('acc2'), null);
+    });
+    await check('/removeaccount unknown', '/removeaccount nobody confirm', '❌ Use: /removeaccount <username> confirm');
 
-    // a long reply cut in the middle of an emoji must still be valid text
-    await cmd('/addgame acc1 ' + Array.from({ length: 30 }, (_, i) => 2000 + i).join(' '));
-    for (let i = 0; i < 12; i++) await local('/listgames');
-    await sleep(700);
-    const kept = JSON.parse(fs.readFileSync(path.join(dir, 'data', 'chat.json'), 'utf8')).messages;
-    const broken = kept.some(m => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(m.text));
-    console.log(`${!broken ? '✓' : '✗'} chat log never keeps half an emoji`);
-    if (broken) failed++;
-    await cmd('/removegame acc1 ' + Array.from({ length: 30 }, (_, i) => 2000 + i).join(' '));
+    await t.test('an email code can be given with /code', async () => {
+        const asked = await sb.cmd('/addaccount guard pw', { until: 'Steam Guard code' });
+        assert.match(asked, /🔐 Steam Guard code \(email example\.com\) needed for guard/);
+        assert.match(asked, /\/code guard <code>/);
+        assert.match(await sb.cmd('/status'), /guard: 🔐 waiting for code/);
+        assert.match(await sb.cmd('/code guard !!'), /❌ Invalid code\. Letters and numbers only, 5 to 7 characters\./);
+        assert.match(await sb.cmd('/code guard ab12c'), /✅ Code sent for account guard\./);
+        await sb.online('guard');
+        assert.match(await sb.cmd('/status'), /guard: 🟢 online .*🔑/);
+        await sb.cmd('/removeaccount guard confirm');
+    });
+    await t.test('/secret answers a pending mobile code', async () => {
+        await sb.cmd('/addaccount phone pw', { until: 'Steam Guard code (mobile app) needed for phone' });
+        assert.match(await sb.cmd(`/secret phone ${SECRET}`), /Shared secret saved/);
+        await sb.online('phone');
+        await sb.cmd('/removeaccount phone confirm');
+    });
 
-    await sleep(6000); // let /restart finish
-    await check('account is back after /restart', '/status', /acc1: 🟢 online/);
+    await check('unknown command', '/bogus', '❓ Unknown command. Send /help to see all commands.');
+    await check('unknown account', '/stop nobody', '❌ Account not found.');
+    await check('/restart needs an account', '/restart', '❌ Use: /restart <username|all>');
+    await t.test('/restart makes a new login', async () => {
+        const old = steam.client('acc1');
+        assert.match(await sb.cmd('/restart acc1'), /🔁 Restarting login for 1 account\(s\)\./);
+        await waitFor(() => steam.client('acc1') && steam.client('acc1') !== old, 'the new session', 12000);
+        await waitFor(() => steam.playing('acc1').includes(730), 'the games after the restart');
+        assert.match(await sb.cmd('/status'), /acc1: 🟢 online/);
+    });
 
-    if (errors.length) { failed++; console.log('✗ uncaught errors:\n' + errors.map(e => e.stack || e).join('\n')); }
-    console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed');
-    fs.rmSync(dir, { recursive: true, force: true });
-    process.exit(failed ? 1 : 0);
-})().catch(e => { console.error(e); process.exit(1); });
+    // ---------- home dashboard ----------
+    await t.test('the buttons of the home dashboard are answered on Telegram in plain text', async () => {
+        for (const [text, expected] of [
+            ['/status', /^🚀 Status \(v[\d.]+\):\nAnti-ban: off\n/], ['/hours', /^⏱️ Hours:\n\n👤 acc1:\n• /], ['/listgames', /^📋 Games:\n👤 acc1:\n🎮 /],
+            ['/antiban', /Anti-ban mode enabled/], ['/antiban', /Anti-ban mode disabled/], ['/help', /\/status/]
+        ]) assert.match(await sb.inbox(text, { until: expected }), expected);
+        // no git repository here: what matters is that the button gets an answer
+        assert.match(await sb.inbox('/update', { until: /[\s\S]+/ }), /update/i);
+    });
+    await t.test('commands with secrets are refused from the home dashboard', async () => {
+        for (const text of ['/addaccount x secretpw1', `/secret acc1 ${SECRET}`, '/setpassword acc1 secretpw2']) {
+            assert.match(await sb.inbox(text), /🔒 .* only works from Telegram/);
+        }
+        assert.strictEqual(sb.accounts().length, 1);
+        assert.strictEqual(sb.accounts()[0].password, 'pw-acc1');
+    });
+    await t.test('the chat log keeps the conversation without secrets, in the same format', async () => {
+        await sb.cmd(`/secret acc1 ${SECRET}`);
+        await sb.cmd('/secret acc1 off');
+        await sb.inbox('/listgames');
+        await sleep(700);
+        const chat = sb.json('data/chat.json');
+        assert.deepStrictEqual(Object.keys(chat), ['messages']);
+        assert.ok(chat.messages.length <= 40);
+        for (const m of chat.messages) {
+            assert.strictEqual(typeof m.t, 'number');
+            assert.ok(['me', 'bot'].includes(m.from));
+            assert.strictEqual(typeof m.text, 'string');
+            if (m.from === 'me') assert.ok(['telegram', 'local'].includes(m.via), JSON.stringify(m));
+            assert.ok(Object.keys(m).every(k => ['t', 'from', 'via', 'text'].includes(k)), JSON.stringify(m));
+        }
+        assert.ok(chat.messages.some(m => m.from === 'me' && m.via === 'local' && m.text === '/listgames'));
+        assert.ok(chat.messages.some(m => m.from === 'bot' && m.text.includes('Counter-Strike 2 (730)')));
+        const raw = JSON.stringify(chat);
+        for (const secret of ['secretpw1', 'secretpw2', SECRET]) assert.ok(!raw.includes(secret));
+    });
+    await t.test('the chat log never keeps half an emoji', async () => {
+        await sb.cmd(`/addgame acc1 ${range(2000, 30)}`);
+        for (let i = 0; i < 12; i++) await sb.cmd('/listgames');
+        await sleep(700);
+        const broken = sb.json('data/chat.json').messages.filter(m => /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(m.text));
+        assert.deepStrictEqual(broken, []);
+    });
+
+    await t.test('nothing the real Telegram or Steam would refuse was sent', () => {
+        assert.deepStrictEqual(tg.problems, []);
+        assert.deepStrictEqual(steam.problems, []);
+    });
+});
