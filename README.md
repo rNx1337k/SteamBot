@@ -16,6 +16,8 @@
 SteamBot logs into your accounts, idles your games, recovers from network drops and updates itself.<br>
 You only open Telegram when you want to check on it.
 
+**[Install](#-quick-install)** · **[Commands](#-telegram-commands)** · **[Updates](#-auto-updates)** · **[Problems?](#-something-is-wrong)** · **[Changelog](CHANGELOG.md)**
+
 </div>
 
 ---
@@ -25,16 +27,16 @@ You only open Telegram when you want to check on it.
 <table>
 <tr>
 <td width="45%" align="center">
-<img src="docs/telegram.svg" alt="Telegram chat with SteamBot" width="340">
+<img src="docs/telegram.svg" alt="The SteamBot control panel in Telegram, with buttons for accounts, statistics, health, settings and backups" width="340">
 </td>
 <td width="55%" valign="top">
 
 ### Everything from your phone
 
 - 🎛️ `/dashboard` opens a control panel with **buttons**
-- 📊 `/status` shows each account, uptime and RAM
+- 🩺 `/health` checks the bot, the accounts and the Pi
 - 🎮 Add or remove games and accounts remotely
-- ⏱️ `/statistics` shows the hours of today, the week and the month
+- ⏱️ `/statistics` shows the hours gained today, in 7 and in 30 days
 - 🔐 Steam Guard codes requested only when needed
 - 🆕 Notifies you when it updates itself
 
@@ -107,8 +109,13 @@ You only open Telegram when you want to check on it.
 > Made for a **Raspberry Pi Zero W** running Raspberry Pi OS Lite (32-bit). Also for 64-bit Raspberry Pi OS and other Debian-based Linux machines with systemd.<br>
 > Needs Node.js 18 or newer, which the installer gets for you on Raspberry Pi OS Bookworm or later, Debian 12+ and Ubuntu 24.04+.
 
+**Before you start**, have these two ready (both are free and take a minute on Telegram):
+- a **bot token**: open [@BotFather](https://t.me/BotFather), send `/newbot` and copy the token
+- your **user ID**: send any message to [@userinfobot](https://t.me/userinfobot) and copy the `Id` number
+
 **1. Clone the project**
 ```bash
+sudo apt install -y git
 git clone https://github.com/rNx1337k/SteamBot.git && cd SteamBot
 ```
 
@@ -173,7 +180,7 @@ BACKUP_PASSWORD=a_long_password_for_the_backups
 
 ## 💬 Telegram commands
 
-Send `/dashboard` and use the buttons, or type. The full guide is in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
+Send `/dashboard` and use the buttons, or type. Tap a group to open it. The full guide is in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 
 <details open>
 <summary><b>📊 Status</b></summary>
@@ -184,14 +191,14 @@ Send `/dashboard` and use the buttons, or type. The full guide is in **[docs/COM
 | `/status` | State of each account, RAM and uptime |
 | `/accounts` · `/account <account>` | Accounts, with buttons |
 | `/hours [account\|all]` | Total hours on each game |
-| `/statistics [account]` | Hours gained today, this week and this month |
+| `/statistics [account]` | Hours gained today, in 7 and in 30 days |
 | `/listgames` · `/games [account]` | Games on each account |
 | `/health` | Check of the bot, the accounts and the Pi |
 | `/events` · `/logs [errors]` | What happened lately |
 
 </details>
 
-<details open>
+<details>
 <summary><b>🎮 Idling</b></summary>
 
 | Command | Description |
@@ -209,7 +216,7 @@ Send `/dashboard` and use the buttons, or type. The full guide is in **[docs/COM
 
 </details>
 
-<details open>
+<details>
 <summary><b>👤 Accounts & Steam Guard</b></summary>
 
 | Command | Description |
@@ -223,7 +230,7 @@ Send `/dashboard` and use the buttons, or type. The full guide is in **[docs/COM
 
 </details>
 
-<details open>
+<details>
 <summary><b>🔧 System</b></summary>
 
 | Command | Description |
@@ -249,7 +256,7 @@ Every 6 hours (or when you send `/update`) the Pi checks GitHub for a new versio
 
 You get a Telegram message: **🆕 Bot updated to ...**
 
-> Coming from version 1? Just send `/update`. Accounts, sessions and settings stay as they are. Details in the [changelog](CHANGELOG.md#200---2026-12-29).
+> Coming from version 1? Just send `/update`. Accounts, sessions and settings stay as they are. Details in the [changelog](CHANGELOG.md#200---2026-12-30).
 
 ---
 
@@ -262,6 +269,28 @@ scp "pi@raspberrypi:SteamBot/data/backups/*.sbk" .
 ```
 
 How to restore, and what is protected and what is not: **[SECURITY.md](SECURITY.md)**.
+
+---
+
+## 🩺 Something is wrong?
+
+Send `/health` first: it says what is wrong and what to do. If the bot does not answer, run this on the Pi:
+
+```bash
+cd ~/SteamBot && node tools/doctor.js
+```
+
+| Problem | What to do |
+|---|---|
+| The bot does not answer at all | Only the IDs in `AUTHORIZED_USERS` can control it. Check `.env`, then `sudo systemctl restart steambot` |
+| It asks for a Steam Guard code | Send `/code <account> <code>`. The session is saved, so restarts don't ask again |
+| Steam rejects the password | `/setpassword <account> <password>` |
+| An account is ⏸️ | Somebody is playing on it. Idling goes on by itself when they stop |
+| A game gains no hours | `/hours` marks the games that are not in the library: Steam doesn't count those |
+| Some games never run | Only 32 run at the same time. Turn on `/rotation on` or choose with `/priority` |
+| "Still being tested" after `/update` | GitHub is checking the new version. Try again in a few minutes |
+
+Still stuck? [Open an issue](../../issues) with the output of `doctor.js`. It has no passwords, tokens or account names.
 
 ---
 

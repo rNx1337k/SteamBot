@@ -17,35 +17,48 @@
   <text x="80" y="58" font-size="13" fill="#6c7883">bot</text>
 
   <!-- user msg -->
-  <rect x="300" y="92" width="96" height="36" rx="16" fill="#2b5278"/>
-  <text x="318" y="116" font-size="15" fill="#ffffff">/status</text>
+  <rect x="272" y="92" width="124" height="36" rx="16" fill="#2b5278"/>
+  <text x="290" y="116" font-size="15" fill="#ffffff">/dashboard</text>
 
-  <!-- status reply -->
-  <rect x="22" y="142" width="340" height="178" rx="16" fill="#182533"/>
+  <!-- dashboard -->
+  <rect x="22" y="142" width="364" height="187" rx="16" fill="#182533"/>
   <g font-size="14" fill="#e4ecf2">
-    <text x="38" y="168" font-weight="700">🚀 Status:</text>
-    <text x="38" y="190">Anti-ban: off</text>
-    <text x="38" y="210">RAM: 82 MB | Uptime: 128.5 h</text>
-    <text x="38" y="240" font-weight="700">👥 Accounts:</text>
-    <text x="38" y="262">main_account: 🟢 online | idling on | 🔑</text>
-    <text x="38" y="284">alt_account: 🟢 online | idling on | 🔑</text>
-    <text x="38" y="306">smurf_account: ⏸️ playing elsewhere | 🔑</text>
+    <text x="38" y="164" font-weight="700">🎛️ SteamBot v2.0.0</text>
+    <text x="38" y="193">🟢 3 of 3 accounts online</text>
+    <text x="38" y="214">🎮 3 idling, 64 games running</text>
+    <text x="38" y="235">⏱️ Today +594.3 h · 7 days +10610.2 h</text>
+    <text x="38" y="256">💾 RAM 99 MB · up 5d 8h</text>
+    <text x="38" y="285">✅ Everything is working</text>
+    <text x="38" y="314">🕒 09:21:23</text>
   </g>
-
-  <!-- user msg -->
-  <rect x="196" y="336" width="200" height="36" rx="16" fill="#2b5278"/>
-  <text x="212" y="360" font-size="15" fill="#ffffff">/addgame alt_account 440</text>
-
-  <rect x="22" y="386" width="320" height="40" rx="16" fill="#182533"/>
-  <text x="38" y="411" font-size="14" fill="#e4ecf2">✅ 440 added to alt_account.</text>
-
-  <!-- notification -->
-  <rect x="22" y="440" width="364" height="64" rx="16" fill="#182533"/>
-  <text x="38" y="466" font-size="14" fill="#e4ecf2">🎮 alt_account is idling:</text>
-  <text x="38" y="488" font-size="14" fill="#66c0f4">Counter-Strike 2 (730), Team Fortress 2 (440)</text>
-
-  <rect x="22" y="518" width="364" height="40" rx="16" fill="#182533"/>
-  <text x="38" y="543" font-size="14" fill="#e4ecf2">🆕 Bot updated to: 5878c30 Add MIT license</text>
+  <g font-size="14" fill="#ffffff" text-anchor="middle">
+    <rect x="22.0" y="335" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="111.5" y="356">👥 Accounts</text>
+    <rect x="207.0" y="335" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="296.5" y="356">📊 Statistics</text>
+    <rect x="22.0" y="372" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="111.5" y="393">🩺 Health</text>
+    <rect x="207.0" y="372" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="296.5" y="393">🔔 Alerts</text>
+    <rect x="22.0" y="409" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="111.5" y="430">📜 Events</text>
+    <rect x="207.0" y="409" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="296.5" y="430">🧾 Logs</text>
+    <rect x="22.0" y="446" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="111.5" y="467">⚙️ Settings</text>
+    <rect x="207.0" y="446" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="296.5" y="467">💾 Backups</text>
+    <rect x="22.0" y="483" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="111.5" y="504">▶️ Start all</text>
+    <rect x="207.0" y="483" width="179.0" height="32" rx="8" fill="#24384c"/>
+    <text x="296.5" y="504">⏹️ Stop all</text>
+    <rect x="22.0" y="520" width="117.3" height="32" rx="8" fill="#24384c"/>
+    <text x="80.7" y="541">🆕 Update</text>
+    <rect x="145.3" y="520" width="117.3" height="32" rx="8" fill="#24384c"/>
+    <text x="204.0" y="541">❓ Help</text>
+    <rect x="268.7" y="520" width="117.3" height="32" rx="8" fill="#24384c"/>
+    <text x="327.3" y="541">🔄 Refresh</text>
+  </g>
 
   <!-- input -->
   <rect x="22" y="578" width="376" height="40" rx="20" fill="#17212b"/>
