@@ -1,17 +1,17 @@
 {
   "name": "steam-bot",
-  "version": "1.2.1",
+  "version": "2.0.0",
   "description": "24/7 Steam hour booster for multiple accounts, controlled from Telegram. Built for the Raspberry Pi.",
   "main": "bot.js",
   "scripts": {
     "start": "node --max-old-space-size=192 bot.js",
-    "test": "node test/commands.test.js && node test/reliability.test.js"
+    "test": "node test/run.js"
   },
   "keywords": [],
   "author": "",
   "license": "MIT",
   "engines": {
-    "node": ">=16"
+    "node": ">=18"
   },
   "dependencies": {
     "dotenv": "16.4.7",

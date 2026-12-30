@@ -1,7 +1,9 @@
 # Passwords, tokens and local state: never commit these
 .env
-accounts.json
-boosting.json
+.env.*
+accounts.json*
+boosting.json*
+*.sbk
 data/
 *.tmp
 
