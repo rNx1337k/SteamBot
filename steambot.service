@@ -1,7 +1,10 @@
 [Unit]
 Description=SteamBot (Steam hour booster + Telegram)
+Documentation=https://github.com/rNx1337k/SteamBot
 Wants=network-online.target time-sync.target
 After=network-online.target time-sync.target
+# Never give up: the internet can be down for days
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -10,13 +13,31 @@ WorkingDirectory=/home/pi/SteamBot
 ExecStart=/usr/bin/node --max-old-space-size=192 /home/pi/SteamBot/bot.js
 Restart=always
 RestartSec=30
+# 78 = wrong configuration (.env or accounts.json): restarting would not help
 RestartPreventExitStatus=78
-StartLimitIntervalSec=0
+TimeoutStopSec=20
 Environment=NODE_ENV=production
-# Hardening: the bot gains no privileges and cannot modify system files
+# If npm runs out of memory during an update, only npm dies (and the update rolls back), not the bot
+OOMPolicy=continue
+
+# Hardening: the bot gains no privileges and cannot modify system files.
+# It must still be able to write to its own folder and to ~/.npm, because /update runs git and npm from here.
+# Left out on purpose: ProtectHome and ProtectSystem=strict (the two folders above),
+# PrivateDevices (hides the Pi's power and temperature readings) and
+# MemoryDenyWriteExecute (Node.js compiles code while it runs and would crash).
 NoNewPrivileges=yes
+CapabilityBoundingSet=
 PrivateTmp=yes
 ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
 UMask=0077
 
 [Install]
