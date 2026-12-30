@@ -138,6 +138,8 @@ test('buttons', { timeout: 110000 }, async t => {
     });
     await t.test('the same buttons do nothing for strangers, and change nothing for viewers', async () => {
         await sleep(500);
+        // the owner pressed Restart above: a login that ends during the test is not a change made by a viewer
+        await waitFor(() => sb.ctx.accounts.list().every(x => x.connected), 'the accounts to be back', 15000);
         for (const from of [STRANGER, VIEWER]) {
             const before = snapshot(sb);
             const clients = sb.steam.clients.length;
