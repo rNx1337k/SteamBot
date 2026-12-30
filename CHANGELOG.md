@@ -3,6 +3,56 @@
 All notable changes to SteamBot are listed here.
 The project follows [Semantic Versioning](https://semver.org/): `MAJOR.MINOR.PATCH`.
 
+## [2.0.0] - 2026-12-30
+
+The bot was rewritten in small modules and got a control panel with buttons. All the commands of version 1 still work, and accounts, sessions and settings are kept.
+
+### Upgrading from version 1
+- **Nothing to edit.** Send `/update`, or wait for the automatic update. On a Pi Zero it can take several minutes.
+- **Node.js 18 or newer** is needed (`node -v` shows yours). The current Raspberry Pi OS has it.
+- Optional: run `cd ~/SteamBot && sudo bash install.sh` once. `/update` cannot change system files, and the installer brings the stricter service of this version. It asks for nothing that is already set.
+- `/antiban` no longer makes pauses. It only rotates games, every 4 hours instead of about 2, and only on accounts with more games than slots.
+- If the new version keeps crashing on your Pi, it goes back to the previous one by itself.
+- To go back by hand, turn off the automatic updates first, or version 2 is installed again:
+  ```bash
+  sudo systemctl disable --now steambot-update.timer
+  cd ~/SteamBot && git fetch --tags && git reset --hard v1.2.1
+  npm install --omit=dev --no-audit --no-fund
+  sudo systemctl restart steambot
+  ```
+  Version 1 reads the same accounts and sessions. It ignores priorities and only knows 32 games per account: it drops the others from the list when it saves it.
+
+### Added
+- `/dashboard`: control panel with buttons for accounts, games, statistics, health, alerts, settings and backups. The **Start** button of Telegram opens it.
+- Up to 200 games per account. `/priority` chooses which get one of the 32 slots, and `/rotation` lets the others take turns.
+- `/statistics`: hours gained today, in 7 and in 30 days, per account and per game.
+- `/health`: checks Telegram, Steam, the accounts, memory, temperature, power, disk, files and updates, and says what to do.
+- `/events` and `/logs`: what happened, without opening an SSH session.
+- `/alerts` and `/settings`: choose the alerts, quiet hours and a daily report.
+- `/backup`: encrypted backups, every week and before each update. Also `node tools/backup.js` on the Pi.
+- `/setpassword` changes the saved password of an account.
+- Read-only access for other people, with `VIEWER_USERS` in `.env`.
+- `node tools/doctor.js` finds what is wrong with an installation, even when the bot does not start. Its output has no passwords, tokens or account names.
+- `sudo bash install.sh --uninstall` removes the services. Accounts are only deleted if you type `DELETE`.
+
+### Changed
+- A new version that keeps crashing after the restart is undone and skipped. Before, only problems found before the restart were undone.
+- `accounts.json` has a backup copy, used when the file is damaged.
+- Installer: checks the answers of the setup wizard, asks only for the missing settings, uses a Node.js that is already installed, and ends by saying if the bot is really running.
+- The service has fewer permissions. If npm runs out of memory during an update, only npm stops, not the bot.
+- `/addaccount`, `/secret` and `/setpassword` are refused in groups.
+- `/removeaccount` also deletes the backups made before, which may contain the account, and makes a new one without it. See [SECURITY.md](SECURITY.md).
+
+### Fixed
+- Installer: on machines without Wi-Fi, the power saving service delayed every boot by up to 90 seconds.
+- Installer: the swap was set to 512 MB even when it was bigger.
+- Installer: the watchdog line could end up in a section of `config.txt` for another Pi model.
+- Installer: it did not work on systems without `sudo`.
+
+### Testing
+- Tests of every module, of several accounts at the same time, of updates with real git repositories, and of memory use.
+- CI also runs on Node.js 18, refuses high and critical vulnerabilities, updates the libraries inside the restricted service, and tests the uninstaller.
+
 ## [1.2.1] - 2026-12-27
 
 ### Fixed
@@ -87,6 +137,7 @@ First public release. Fully working and in daily use; version 1.0.0 will follow 
 ### Testing
 - CI on every change: syntax check, ShellCheck, a startup test and a test of every Telegram command against a fake Steam and Telegram.
 
+[2.0.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v2.0.0
 [1.2.1]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.2.1
 [1.2.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.2.0
 [1.1.0]: https://github.com/rNx1337k/SteamBot/releases/tag/v1.1.0

@@ -1,0 +1,19 @@
+# Opens a pull request once a month when a library or a GitHub Action has a new version.
+# CI tests it like any other change; nothing reaches the Raspberry Pi until it is merged.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      libraries:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
